@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "533914312413",
+    "project_id": "himstar-app-8bb40",
+    "storage_bucket": "himstar-app-8bb40.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:533914312413:android:d5f3a0f57e2ab010d00534",
+        "android_client_info": {
+          "package_name": "com.himstar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlUO8JxKZSgP6P2X-cB1yWc97AsBnMaa8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
