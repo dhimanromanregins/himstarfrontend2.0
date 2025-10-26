@@ -18,9 +18,13 @@ import {
   Modal,
   RefreshControl,
   FlatList,
+  StatusBar,
+  Platform,
+  SafeAreaView,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Ionicons';
+import LinearGradient from 'react-native-linear-gradient';
 import {
   getCategories,
   getBanners,
@@ -54,6 +58,11 @@ const StartedContests = ({navigation}) => {
   const [profileImage, setProfileImage] = useState(null);
   const [currentCate, setCurrentCate] = useState(null);
   const [numColumns, setNumColumns] = useState(2);
+
+  // Animation references for modern transitions
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.95)).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
 
   const fetchProfileImage = async () => {
     const image = await AsyncStorage.getItem('AuthImage');
@@ -159,6 +168,28 @@ const StartedContests = ({navigation}) => {
     await fetchCompetitions();
     await fetchTournaments();
     setLoading(false);
+    
+    // Trigger entry animations after data loads
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 800,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        tension: 50,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 600,
+        easing: Easing.out(Easing.back(1.1)),
+        useNativeDriver: true,
+      }),
+    ]).start();
   };
 
   const onRefresh = async () => {
@@ -222,6 +253,168 @@ const StartedContests = ({navigation}) => {
     });
   };
 
+  // Animated Competition Item Component
+  const AnimatedCompetitionItem = React.memo(({competition, index}) => {
+    const animatedValue = useRef(new Animated.Value(0)).current;
+    
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        Animated.timing(animatedValue, {
+          toValue: 1,
+          duration: 600,
+          delay: index * 100,
+          easing: Easing.out(Easing.back(1.1)),
+          useNativeDriver: true,
+        }).start();
+      }, 200);
+      
+      return () => clearTimeout(timer);
+    }, [index]);
+
+    return (
+      <Animated.View
+        style={{
+          opacity: animatedValue,
+          transform: [
+            {
+              translateY: animatedValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: [30, 0],
+              }),
+            },
+            {
+              scale: animatedValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              }),
+            },
+          ],
+        }}>
+        <TouchableOpacity
+          onPress={() => viewCompetition(competition)}
+          style={styles.competitionCard}
+          activeOpacity={0.9}>
+          <LinearGradient
+            colors={['#ffffff', '#f8f9fa']}
+            style={styles.competitionCardGradient}>
+            <Image
+              source={{
+                uri:
+                  competition?.banner_image &&
+                  competition?.banner_image?.includes('media')
+                    ? BASE_URL + competition?.banner_image
+                    : competition?.file_uri,
+              }}
+              style={styles.competitionImage}
+            />
+            
+            {/* Status Badge */}
+            <LinearGradient
+              colors={['#10b981', '#059669']}
+              style={styles.statusBadge}>
+              <Icon name="play-circle" size={12} color="#fff" />
+              <Text style={styles.statusText}>LIVE</Text>
+            </LinearGradient>
+            
+            {/* Video Icon */}
+            <View style={styles.videoIconContainer}>
+              <LinearGradient
+                colors={['rgba(0,0,0,0.7)', 'rgba(0,0,0,0.5)']}
+                style={styles.videoIconBackground}>
+                <Icon name="videocam" size={14} color="#fff" />
+              </LinearGradient>
+            </View>
+          </LinearGradient>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  });
+
+  // Animated Tournament Item Component
+  const AnimatedTournamentItem = React.memo(({comp, index}) => {
+    const animatedValue = useRef(new Animated.Value(0)).current;
+    
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        Animated.timing(animatedValue, {
+          toValue: 1,
+          duration: 700,
+          delay: index * 150,
+          easing: Easing.out(Easing.back(1.1)),
+          useNativeDriver: true,
+        }).start();
+      }, 300);
+      
+      return () => clearTimeout(timer);
+    }, [index]);
+
+    return (
+      <Animated.View
+        style={{
+          opacity: animatedValue,
+          transform: [
+            {
+              translateY: animatedValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: [50, 0],
+              }),
+            },
+            {
+              scale: animatedValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.9, 1],
+              }),
+            },
+          ],
+        }}>
+        <TouchableOpacity
+          onPress={() => viewCompetition(comp)}
+          style={styles.tournamentCard}
+          activeOpacity={0.9}>
+          <LinearGradient
+            colors={['#ffffff', '#f8f9fa']}
+            style={styles.tournamentCardGradient}>
+            <Image
+              source={{
+                uri:
+                  comp?.banner_image &&
+                  comp?.banner_image?.includes('media')
+                    ? BASE_URL + comp?.banner_image
+                    : comp?.file_uri,
+              }}
+              style={styles.tournamentImage}
+            />
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.8)']}
+              style={styles.tournamentOverlay}>
+              <View style={styles.tournamentDetails}>
+                <Text style={styles.tournamentName}>{comp.name}</Text>
+                <View style={styles.tournamentInfo}>
+                  <View style={styles.infoItem}>
+                    <Icon name="calendar" size={12} color="#fff" />
+                    <Text style={styles.infoText}>Start: {comp.registration_open_date}</Text>
+                  </View>
+                  <View style={styles.infoItem}>
+                    <Icon name="calendar" size={12} color="#fff" />
+                    <Text style={styles.infoText}>End: {comp.registration_close_date}</Text>
+                  </View>
+                </View>
+              </View>
+            </LinearGradient>
+            
+            {/* Mega Contest Badge */}
+            <LinearGradient
+              colors={['#f59e0b', '#d97706']}
+              style={styles.megaBadge}>
+              <Icon name="trophy" size={12} color="#fff" />
+              <Text style={styles.megaBadgeText}>MEGA</Text>
+            </LinearGradient>
+          </LinearGradient>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  });
+
   const renderCompetition = competition => (
     <TouchableOpacity
       onPress={() => viewCompetition(competition)}
@@ -262,27 +455,96 @@ const StartedContests = ({navigation}) => {
   const itemWidth = sliderWidth * 0.95;
 
   return (
-    <View style={styles.container}>
+    <>
+      <StatusBar barStyle="light-content" backgroundColor="#B94EA0" translucent={false} />
+      
+      {/* Enhanced Header with Gradient - Similar to ViewComp */}
+      <LinearGradient
+        colors={['#B94EA0', '#764ba2']}
+        style={styles.header}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+      >
+        <View style={styles.headerContent}>
+          <TouchableOpacity 
+            onPress={() => navigation.goBack()} 
+            style={styles.backButton}
+            activeOpacity={0.8}
+          >
+            <View style={styles.backButtonCircle}>
+              <Icon name="arrow-back" size={24} color="#B94EA0" />
+            </View>
+          </TouchableOpacity>
+          <Text style={styles.title}>Started Contests</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      </LinearGradient>
+
+      {/* Statistics Cards */}
+      <Animated.View 
+        style={[
+          styles.statsContainer,
+          {
+            opacity: fadeAnim,
+            transform: [{ scale: scaleAnim }]
+          }
+        ]}
+      >
+        <LinearGradient
+          colors={['#10b981', '#059669']}
+          style={styles.statsCard}
+        >
+          <Icon name="play-circle" size={28} color="#fff" />
+          <View style={styles.statsContent}>
+            <Text style={styles.statsNumber}>{activeCompetitions.length}</Text>
+            <Text style={styles.statsLabel}>Live Contests</Text>
+          </View>
+        </LinearGradient>
+        
+        <LinearGradient
+          colors={['#f59e0b', '#d97706']}
+          style={styles.statsCard}
+        >
+          <Icon name="trophy" size={28} color="#fff" />
+          <View style={styles.statsContent}>
+            <Text style={styles.statsNumber}>{tournaments.length}</Text>
+            <Text style={styles.statsLabel}>Mega Contests</Text>
+          </View>
+        </LinearGradient>
+      </Animated.View>
+
       <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContainer}
         scrollEnabled={menuVisible ? false : true}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={['#B94EA0']}
+            colors={['#B94EA0', '#764ba2']}
+            tintColor="#B94EA0"
+            progressBackgroundColor="#ffffff"
           />
         }>
         {categories && categories.length > 0 && (
-          <View style={styles.filtersWrapper}>
-            <View style={styles.upcomingCompHead}>
-              <Text style={styles.dataHeading}>Filters</Text>
-              {categories.length > 4 && (
-                <Text
-                  onPress={toggleModal}
-                  style={styles.upcomingMoreCompetition}>
-                  See more...
-                </Text>
-              )}
+          <Animated.View 
+            style={[
+              styles.filtersWrapper,
+              {
+                opacity: fadeAnim,
+                transform: [{ translateY: slideAnim }]
+              }
+            ]}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderLeft}>
+                <LinearGradient
+                  colors={['#3b82f6', '#2563eb']}
+                  style={styles.sectionIcon}>
+                  <Icon name="filter" size={16} color="#fff" />
+                </LinearGradient>
+                <Text style={styles.sectionTitle}>Filters</Text>
+              </View>
             </View>
             <ScrollView
               horizontal
@@ -292,21 +554,26 @@ const StartedContests = ({navigation}) => {
                 <TouchableOpacity
                   onPress={() => filterApply(tag.id)}
                   key={tag.id}
-                  style={[
-                    styles.filterTag,
-                    {backgroundColor: tag.isActive ? '#B94EA0' : 'white'},
-                  ]}>
-                  <Text
-                    style={[
-                      styles.filterTagText,
-                      {color: tag.isActive ? 'white' : '#B94EA0'},
-                    ]}>
-                    {tag.name}
-                  </Text>
+                  style={styles.filterTagContainer}
+                  activeOpacity={0.8}>
+                  <LinearGradient
+                    colors={tag.isActive 
+                      ? ['#B94EA0', '#764ba2'] 
+                      : ['rgba(255,255,255,0.95)', 'rgba(248,249,250,0.95)']
+                    }
+                    style={styles.filterTag}>
+                    <Text
+                      style={[
+                        styles.filterTagText,
+                        {color: tag.isActive ? 'white' : '#B94EA0'},
+                      ]}>
+                      {tag.name}
+                    </Text>
+                  </LinearGradient>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-          </View>
+          </Animated.View>
         )}
 
         <Modal
@@ -342,101 +609,146 @@ const StartedContests = ({navigation}) => {
           banners.length === 0 &&
           activeCompetitions.length === 0 &&
           tournaments.length === 0 && (
-            <View
+            <Animated.View
               style={[
-                styles.noData,
-                {marginTop: categories.length === 0 && 400},
+                styles.emptyStateContainer,
+                {
+                  opacity: fadeAnim,
+                  transform: [{ scale: scaleAnim }]
+                }
               ]}>
-              <Text style={styles.noDataText}>No data!</Text>
-            </View>
+              <LinearGradient
+                colors={['rgba(255,255,255,0.95)', 'rgba(248,249,250,0.95)']}
+                style={styles.emptyStateCard}>
+                <View style={styles.emptyIconWrapper}>
+                  <LinearGradient
+                    colors={['#B94EA0', '#764ba2']}
+                    style={styles.emptyIconContainer}>
+                    <Icon name="trophy-outline" size={50} color="#fff" />
+                  </LinearGradient>
+                </View>
+                <Text style={styles.emptyTitle}>No Active Contests</Text>
+                <Text style={styles.emptyText}>
+                  There are no live competitions at the moment.{"\n"}Check back later for exciting contests!
+                </Text>
+                <TouchableOpacity 
+                  style={styles.refreshButton}
+                  onPress={onRefresh}
+                  activeOpacity={0.8}>
+                  <LinearGradient
+                    colors={['#B94EA0', '#764ba2']}
+                    style={styles.refreshGradient}>
+                    <Icon name="refresh" size={20} color="#fff" />
+                    <Text style={styles.refreshText}>Refresh</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </LinearGradient>
+            </Animated.View>
           )}
         {activeCompetitions.length > 0 && (
-          <View style={styles.upcomingCompetitionsWrapper}>
-            <View style={styles.upcomingCompHead}>
-              <Text style={styles.dataHeading}>Started Competitions</Text>
+          <Animated.View 
+            style={[
+              styles.competitionsWrapper,
+              {
+                opacity: fadeAnim,
+                transform: [{ translateY: slideAnim }]
+              }
+            ]}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderLeft}>
+                <LinearGradient
+                  colors={['#10b981', '#059669']}
+                  style={styles.sectionIcon}>
+                  <Icon name="play-circle" size={16} color="#fff" />
+                </LinearGradient>
+                <Text style={styles.sectionTitle}>Live Competitions</Text>
+              </View>
               {activeCompetitions.length > 5 && (
-                <Text
+                <TouchableOpacity 
                   onPress={() => navigation.navigate('LiveComps')}
-                  style={styles.upcomingMoreCompetition}>
-                  See more...
-                </Text>
+                  style={styles.seeMoreButton}>
+                  <Text style={styles.seeMoreText}>See more</Text>
+                  <Icon name="chevron-forward" size={16} color="#B94EA0" />
+                </TouchableOpacity>
               )}
             </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={styles.upcomingCompetitionScroller}>
-              {activeCompetitions.slice(0, 10).map(renderCompetition)}
+              style={styles.competitionScroller}
+              contentContainerStyle={styles.competitionScrollerContent}>
+              {activeCompetitions.slice(0, 10).map((competition, index) => (
+                <AnimatedCompetitionItem 
+                  key={competition.id} 
+                  competition={competition} 
+                  index={index} 
+                />
+              ))}
             </ScrollView>
-          </View>
+          </Animated.View>
         )}
         {tournaments.length > 0 && (
-          <View style={styles.tournamentsWrapper}>
-            <Text style={styles.dataHeading}>Started Mega Contests</Text>
+          <Animated.View 
+            style={[
+              styles.tournamentsWrapper,
+              {
+                opacity: fadeAnim,
+                transform: [{ translateY: slideAnim }]
+              }
+            ]}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderLeft}>
+                <LinearGradient
+                  colors={['#f59e0b', '#d97706']}
+                  style={styles.sectionIcon}>
+                  <Icon name="trophy" size={16} color="#fff" />
+                </LinearGradient>
+                <Text style={styles.sectionTitle}>Mega Contests</Text>
+              </View>
+              {tournaments.length > 5 && (
+                <TouchableOpacity 
+                  onPress={() => navigation.navigate('AllTournaments', { categoryId: currentCate })}
+                  style={styles.seeMoreButton}>
+                  <Text style={styles.seeMoreText}>See more</Text>
+                  <Icon name="chevron-forward" size={16} color="#B94EA0" />
+                </TouchableOpacity>
+              )}
+            </View>
 
-            {tournaments.slice(0, 10).map((comp, index) => (
-              <TouchableOpacity
-                onPress={() => viewCompetition(comp)}
-                key={index}
-                style={styles.tournaments}>
-                {/* {comp.file_uri && ( */}
-                <View>
-                  <Image
-                    source={{
-                      uri:
-                        comp?.banner_image &&
-                        comp?.banner_image?.includes('media')
-                          ? BASE_URL + comp?.banner_image
-                          : comp?.file_uri,
-                    }}
-                    style={styles.tournamentImage}
-                  />
-                  <View style={styles.overlayDetails}>
-                    <Text style={styles.tournamentNameText}>{comp.name}</Text>
-                    <View style={styles.detailRow}>
-                      <Text style={styles.overlayDetailText}>
-                        Start: {comp.registration_open_date}
-                      </Text>
-                      <Text style={styles.overlayDetailText}>
-                        End: {comp.registration_close_date}
-                      </Text>
-                    </View>
-                    {/* <View style={styles.detailRow}>
-                        <Text style={styles.overlayDetailText}>
-                          Total Slots: {comp.max_participants}
-                        </Text>
-                        <Text style={styles.overlayDetailText}>
-                          Remaining Slots: {comp.remaining_slots}
-                        </Text>
-                      </View> */}
-                  </View>
-                </View>
-                {/* )} */}
-              </TouchableOpacity>
-            ))}
-
-            {tournaments.length > 5 && (
-              <TouchableOpacity
-                onPress={() =>
-                  navigation.navigate('AllTournaments', {
-                    categoryId: currentCate,
-                  })
-                }
-                style={styles.activeCompsSeeMoreButton}>
-                <Text style={styles.activeCompsSeeMoreButtonText}>
-                  See more...
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
+            <View style={styles.tournamentsContainer}>
+              {tournaments.slice(0, 10).map((comp, index) => (
+                <AnimatedTournamentItem 
+                  key={index} 
+                  comp={comp} 
+                  index={index} 
+                />
+              ))}
+            </View>
+          </Animated.View>
         )}
       </ScrollView>
+      
+      {/* Enhanced Loading Modal */}
       <Modal transparent={true} animationType="fade" visible={loading}>
         <View style={styles.loaderContainer}>
-          <ActivityIndicator size="large" color="#B94EA0" />
+          <LinearGradient
+            colors={['rgba(255,255,255,0.95)', 'rgba(248,249,250,0.95)']}
+            style={styles.loaderCard}
+          >
+            <View style={styles.loaderIconContainer}>
+              <LinearGradient
+                colors={['#B94EA0', '#764ba2']}
+                style={styles.loaderIcon}
+              >
+                <ActivityIndicator size="large" color="#fff" />
+              </LinearGradient>
+            </View>
+            <Text style={styles.loaderText}>Loading contests...</Text>
+            <Text style={styles.loaderSubtext}>Please wait a moment</Text>
+          </LinearGradient>
         </View>
       </Modal>
-    </View>
+    </>
   );
 };
 
@@ -444,352 +756,515 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',
-    position: 'relative',
   },
-  noData: {
+  scrollContainer: {
+    flexGrow: 1,
+    paddingBottom: 30,
+    paddingTop: 10,
+  },
+  
+  // Enhanced Header Styles (similar to ViewComp.js)
+  header: {
+    paddingBottom: 1,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  headerContent: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+  },
+  backButton: {
+    width: 45,
+    height: 45,
+    borderRadius: 22.5,
     justifyContent: 'center',
+    alignItems: 'center',
   },
-  noDataText: {
-    color: 'black',
+  backButtonCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#fff',
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  headerSpacer: {
+    width: 45,
   },
 
-  logo: {
-    width: 100,
-    height: 100,
-    top: 20,
-    left: '2%',
-    right: 50,
-    marginBottom: 10,
+  // Statistics Cards
+  statsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginHorizontal: 20,
+    marginVertical: 20,
+    gap: 15,
   },
-
-  menuItemContainer: {
-    display: 'flex',
-    alignContent: 'center',
+  statsCard: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    padding: 15,
+    borderRadius: 15,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 5,
+    gap: 12,
+  },
+  statsContent: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  statsNumber: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  statsLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontWeight: '500',
+    marginTop: 2,
   },
 
-  iconstyle: {
+  // Section Headers
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  sectionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
     alignItems: 'center',
   },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+  },
+  seeMoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  seeMoreText: {
+    fontSize: 14,
+    color: '#B94EA0',
+    fontWeight: '600',
+  },
+
+  // Menu Styles (updated)
   menu: {
     position: 'absolute',
     top: 0,
     left: 0,
-    width: '70%',
+    width: '75%',
     height: '100%',
     backgroundColor: '#B94EA0',
     padding: 20,
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
-    zIndex: 1,
+    shadowRadius: 8,
+    elevation: 10,
+    zIndex: 1000,
   },
   menuContainer: {
     marginTop: 50,
   },
-
   logoContainer: {
     width: '100%',
     paddingBottom: 20,
     borderBottomWidth: 2,
     borderBottomColor: '#fff',
-    textAlign: 'center',
-    alignContent: 'center',
     alignItems: 'center',
+  },
+  logo: {
+    width: 80,
+    height: 80,
+    marginBottom: 10,
+  },
+  menuItemContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    marginVertical: 5,
   },
   menuItem: {
     color: '#fff',
-    padding: 15,
-    fontSize: 18,
-    fontFamily: 'DMSans_400Regular',
+    fontSize: 16,
+    fontWeight: '500',
+    marginLeft: 15,
   },
+
+  // Modern Filters Section
   filtersWrapper: {
-    marginTop: 10,
-    marginBottom: 30,
-    paddingLeft: 15,
-    paddingRight: 15,
+    marginTop: 25,
+    marginBottom: 35,
+    paddingHorizontal: 20,
+    paddingBottom: 10,
   },
   filterScroller: {
     flexDirection: 'row',
+    paddingVertical: 8,
+    paddingBottom: 20,
+    paddingTop: 5,
+  },
+  filterTagContainer: {
+    marginHorizontal: 6,
+    marginBottom: 8,
+    borderRadius: 20,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
   },
   filterTag: {
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-    marginHorizontal: 5,
-    height: 40,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#B94EA0',
-    marginBottom: 10,
   },
   filterTagText: {
-    fontSize: 16,
-    fontFamily: 'DMSans_400Regular',
+    fontSize: 14,
+    fontWeight: '600',
   },
-  carouselWrapper: {
-    marginBottom: 10,
-    paddingLeft: 10,
-    paddingRight: 10, // Reduce or set to 0 to remove right gap
+  // Modern Competitions Section
+  competitionsWrapper: {
+    paddingHorizontal: 20,
+    marginBottom: 25,
   },
-  banner: {
-    borderRadius: 10,
-    height: 200,
-    width: 100,
-
+  competitionScroller: {
+    flexDirection: 'row',
+  },
+  competitionScrollerContent: {
+    paddingHorizontal: 5,
+  },
+  
+  // Competition Card Styles
+  competitionCard: {
+    width: 120,
+    marginHorizontal: 8,
+    borderRadius: 15,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+  },
+  competitionCardGradient: {
+    borderRadius: 15,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  competitionImage: {
+    width: '100%',
+    height: 120,
+    borderRadius: 15,
+  },
+  statusBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+  },
+  statusText: {
+    fontSize: 10,
+    color: '#fff',
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  videoIconContainer: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+  },
+  videoIconBackground: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  upcomingCompetitionsWrapper: {
-    paddingLeft: 15,
-    paddingRight: 15,
-  },
-  upcomingCompHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 0,
-  },
-  upcomingMoreCompetition: {
-    fontSize: 12,
-    color: '#B94EA0',
-    fontFamily: 'DMSans_400Regular',
-  },
-  upcomingCompetitionScroller: {
-    flexDirection: 'row',
-  },
-  upcomingCompetitionItem: {
-    width: 100,
-    marginHorizontal: 5,
-    alignItems: 'center',
-    fontSize: 10,
-  },
-  upcomingCompetitionImage: {
-    width: '100%',
-    height: 100,
-    borderRadius: 10,
-  },
-  upcomingCompetitionDetails: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    marginTop: 5,
-    paddingLeft: 3,
-    paddingRight: 5,
-  },
-  upcomingCompetitionSlots: {
-    fontSize: 10,
-    color: '#B94EA0',
-    fontWeight: 'bold',
-  },
-  upcomingCompetitionDate: {
-    fontSize: 10,
-    color: '#B94EA0',
-    fontWeight: 'bold',
-  },
+  // Modern Tournaments Section
   tournamentsWrapper: {
     paddingHorizontal: 20,
-    marginTop: 15,
-    paddingLeft: 25,
-    paddingRight: 25,
-    marginBottom: 20,
+    marginBottom: 25,
   },
-  dataHeading: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#000',
-    paddingBottom: 8,
-    paddingTop: 5,
-    fontFamily: 'DMSans_400Regular',
+  tournamentsContainer: {
+    gap: 16,
   },
-  tournaments: {
-    marginBottom: 20,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    overflow: 'hidden',
+  
+  // Tournament Card Styles
+  tournamentCard: {
+    borderRadius: 20,
+    elevation: 8,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    overflow: 'hidden',
+  },
+  tournamentCardGradient: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    position: 'relative',
   },
   tournamentImage: {
     width: '100%',
-    height: 200,
+    height: 220,
     resizeMode: 'cover',
   },
-  overlayDetails: {
+  tournamentOverlay: {
     position: 'absolute',
     bottom: 0,
-    width: '100%',
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    // padding: 10,
+    left: 0,
+    right: 0,
+    height: 120,
+    justifyContent: 'flex-end',
+    padding: 20,
   },
-  tournamentNameText: {
-    fontSize: 16,
+  tournamentDetails: {
+    gap: 12,
+  },
+  tournamentName: {
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#fff',
-    marginBottom: 5,
     textAlign: 'center',
-    fontFamily: 'DMSans_400Regular',
+    textShadowColor: 'rgba(0, 0, 0, 0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  detailRow: {
+  tournamentInfo: {
+    gap: 6,
+  },
+  infoItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 5,
-  },
-  overlayDetailText: {
-    fontSize: 13,
-    color: '#fff',
-    flex: 1,
-    textAlign: 'center',
-    marginHorizontal: 5,
-  },
-  activeCompsSeeMoreButton: {
-    marginTop: 10,
-    paddingVertical: 10,
     alignItems: 'center',
-    backgroundColor: '#B94EA0',
-    borderRadius: 5,
+    gap: 8,
+    justifyContent: 'center',
   },
-  activeCompsSeeMoreButtonText: {
-    color: 'white',
-    fontSize: 16,
+  infoText: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontWeight: '500',
+  },
+  megaBadge: {
+    position: 'absolute',
+    top: 15,
+    right: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 15,
+    gap: 4,
+  },
+  megaBadgeText: {
+    fontSize: 10,
+    color: '#fff',
     fontWeight: 'bold',
-    fontFamily: 'DMSans_400Regular',
+    letterSpacing: 0.5,
   },
+  // Empty State Styles
+  emptyStateContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 60,
+  },
+  emptyStateCard: {
+    padding: 40,
+    borderRadius: 25,
+    alignItems: 'center',
+    width: '100%',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+  },
+  emptyIconWrapper: {
+    marginBottom: 24,
+  },
+  emptyIconContainer: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 16,
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 32,
+    fontWeight: '500',
+  },
+  refreshButton: {
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
+    borderRadius: 25,
+  },
+  refreshGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+    borderRadius: 25,
+    gap: 10,
+  },
+  refreshText: {
+    fontSize: 16,
+    color: '#fff',
+    fontWeight: '600',
+  },
+
+  // Enhanced Loading Modal
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
+    backgroundColor: 'rgba(248, 249, 250, 0.95)',
   },
-  banner: {
-    marginHorizontal: 10,
+  loaderCard: {
+    padding: 40,
+    borderRadius: 25,
+    alignItems: 'center',
+    marginHorizontal: 40,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+  },
+  loaderIconContainer: {
     marginBottom: 20,
-    borderRadius: 10,
-    overflow: 'hidden', // Ensure video and images fit within rounded borders
   },
-  carouselWrapper: {
-    alignItems: 'center',
-    marginTop: 20,
-  },
-
-  videoIconContainer: {
-    position: 'absolute',
-    top: 10,
-    right: 0,
-    zIndex: 10, // Ensures the icon is above the image
-  },
-  videoIcon: {
-    width: 24, // Adjust size as needed
-    height: 24,
-    tintColor: 'white', // Optional, to color the icon
-  },
-
-  buttons: {
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'center',
+  loaderIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     justifyContent: 'center',
-    gap: 20,
+    alignItems: 'center',
+  },
+  loaderText: {
+    fontSize: 18,
+    color: '#2c3e50',
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  loaderSubtext: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+    fontWeight: '500',
   },
 
+  // Modal Styles (Enhanced)
   modalContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.6)', // Dark overlay
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
   },
   modalContent: {
     backgroundColor: 'white',
-    borderRadius: 15,
-    padding: 20,
+    borderRadius: 20,
+    padding: 25,
     alignItems: 'center',
-    elevation: 5, // Shadow for Android
-    shadowColor: '#000', // Shadow for iOS
-    shadowOffset: {width: 0, height: 2},
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowRadius: 10,
+    maxWidth: '90%',
+    maxHeight: '80%',
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 15,
   },
-  categoryItem: {
-    width: '48%', // Set each item width to 48% for two per row with spacing
-    marginBottom: 15,
-    paddingVertical: 15,
-    backgroundColor: '#f9f9f9',
+  buttons: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    marginHorizontal: '1%', // Small margin between items
-  },
-  categoryText: {
-    fontSize: 16,
-    color: '#333',
-    textAlign: 'center', // Center the text
-    overflow: 'hidden', // Prevent overflow
-    textOverflow: 'ellipsis', // Truncate text if it's too long
+    gap: 15,
+    marginTop: 20,
   },
   closeButton: {
-    marginTop: 20,
     paddingVertical: 12,
     paddingHorizontal: 25,
-    backgroundColor: '#B94EA0', // Main color
-    borderRadius: 20,
+    backgroundColor: '#B94EA0',
+    borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 3,
     shadowColor: '#B94EA0',
-    shadowOffset: {width: 0, height: 2},
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
   },
   closeButtonText: {
-    fontSize: 16,
+    fontSize: 14,
     color: 'white',
-    fontWeight: 'bold',
-  },
-
-  startbuttonview: {
-    position: 'absolute',
-    bottom: 20,
-    right: 20,
-    width: '100%',
-    height: '100%',
-  },
-
-  startedbutton: {
-    backgroundColor: '#B94EA0',
-    paddingHorizontal: 15,
-    paddingVertical: 15,
-    width: 75,
-    height: 75,
-    borderRadius: 75,
-    position: 'absolute',
-    bottom: 30,
-    right: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  startedbuttontext: {
-    color: '#fff',
-    fontSize: 12,
+    fontWeight: '600',
   },
 });
 

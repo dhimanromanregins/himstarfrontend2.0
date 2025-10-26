@@ -1,6 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, FlatList, ActivityIndicator, Image, Alert } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import { 
+    View, 
+    Text, 
+    StyleSheet, 
+    TouchableOpacity, 
+    Modal, 
+    TextInput, 
+    FlatList, 
+    ActivityIndicator, 
+    Image, 
+    Alert,
+    StatusBar,
+    Animated,
+    Easing,
+    SafeAreaView,
+    Dimensions
+} from 'react-native';
+import Icon from 'react-native-vector-icons/Ionicons';
+import LinearGradient from 'react-native-linear-gradient';
 import Video from 'react-native-video';
 import { searchMusic } from '../../actions/ApiActions';
 import Sound from 'react-native-sound';
@@ -13,6 +30,10 @@ const MusicModal = ({ visible, onClose, handleTrackSelectWithVideo }) => {
     const [sound, setSound] = useState(null);
     const [query, setQuery] = useState('');
     const [musicData, setMusicData] = useState([]);
+
+    // Animation references for modal
+    const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
+    const fadeAnim = useRef(new Animated.Value(0)).current;
 
     const getMusics = async (query = null) => {
         let result;
@@ -29,7 +50,22 @@ const MusicModal = ({ visible, onClose, handleTrackSelectWithVideo }) => {
 
     useEffect(() => {
         getMusics();
-    }, []);
+        if (visible) {
+            Animated.parallel([
+                Animated.timing(slideAnim, {
+                    toValue: 0,
+                    duration: 300,
+                    easing: Easing.out(Easing.cubic),
+                    useNativeDriver: true,
+                }),
+                Animated.timing(fadeAnim, {
+                    toValue: 1,
+                    duration: 300,
+                    useNativeDriver: true,
+                }),
+            ]).start();
+        }
+    }, [visible]);
 
     useEffect(() => {
         getMusics(query);
@@ -92,48 +128,130 @@ const MusicModal = ({ visible, onClose, handleTrackSelectWithVideo }) => {
     };
 
     return (
-        <Modal visible={visible} animationType="slide" transparent={true}>
-            <View style={styles.modalContainer}>
-                <TextInput
-                    style={styles.searchBar}
-                    placeholder="Search for a song."
-                    placeholderTextColor="#888"
-                    value={query}
-                    onChangeText={setQuery}
-                />
-                {loading ? (
-                    <ActivityIndicator size="large" color="#ffffff" style={styles.loader} />
-                ) : (
-                    <FlatList
-                        data={musicData}
-                        keyExtractor={(item) => item.id.toString()}
-                        renderItem={({ item }) => (
-                            <View style={styles.musicRow}>
-                                <Image source={{ uri: item.album.cover }} style={styles.musicImage} />
-                                <TouchableOpacity style={styles.musicInfo} onPress={()=>selectMusic(item)}>
-                                    <View style={styles.musicInfo}>
-                                        <Text style={styles.musicName}>{item.title}</Text>
-                                        <Text style={styles.singerName}>{item.artist.name}</Text>
-                                    </View>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={styles.playPauseButton}
-                                    onPress={() => handleTrackSelect(item)}
-                                >
-                                    <Icon
-                                        name={currentTrack?.id === item.id && isPlaying ? 'pause' : 'play-arrow'}
-                                        size={25}
-                                        color="#fff"
-                                    />
-                                </TouchableOpacity>
-                            </View>
-                        )}
-                    />
-                )}
-                <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-                    <Icon name="close" size={30} color="white" />
-                </TouchableOpacity>
-            </View>
+        <Modal visible={visible} transparent={true}>
+            <Animated.View style={[styles.modernModalOverlay, { opacity: fadeAnim }]}>
+                <Animated.View 
+                    style={[
+                        styles.modernModalContainer,
+                        { transform: [{ translateY: slideAnim }] }
+                    ]}
+                >
+                    <LinearGradient
+                        colors={['#1a1a2e', '#16213e']}
+                        style={styles.modalGradient}
+                    >
+                        {/* Modern Modal Header */}
+                        <View style={styles.modernModalHeader}>
+                            <TouchableOpacity 
+                                style={styles.modernCloseButton} 
+                                onPress={onClose}
+                            >
+                                <Icon name="close" size={24} color="#fff" />
+                            </TouchableOpacity>
+                            <Text style={styles.modernModalTitle}>Add Music</Text>
+                            <View style={styles.headerSpacer} />
+                        </View>
+
+                        {/* Modern Search Bar */}
+                        <View style={styles.searchContainer}>
+                            <LinearGradient
+                                colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.05)']}
+                                style={styles.searchBarContainer}
+                            >
+                                <Icon name="search" size={20} color="rgba(255,255,255,0.6)" />
+                                <TextInput
+                                    style={styles.modernSearchBar}
+                                    placeholder="Search for a song..."
+                                    placeholderTextColor="rgba(255,255,255,0.6)"
+                                    value={query}
+                                    onChangeText={setQuery}
+                                />
+                            </LinearGradient>
+                        </View>
+
+                        {/* Music List */}
+                        <View style={styles.musicListContainer}>
+                            {loading ? (
+                                <View style={styles.modernLoader}>
+                                    <LinearGradient
+                                        colors={['#667eea', '#764ba2']}
+                                        style={styles.loaderIconContainer}
+                                    >
+                                        <ActivityIndicator size="large" color="#fff" />
+                                    </LinearGradient>
+                                    <Text style={styles.loaderText}>Finding music...</Text>
+                                </View>
+                            ) : (
+                                <FlatList
+                                    data={musicData}
+                                    keyExtractor={(item) => item.id.toString()}
+                                    showsVerticalScrollIndicator={false}
+                                    renderItem={({ item, index }) => (
+                                        <Animated.View 
+                                            style={[
+                                                styles.modernMusicRow,
+                                                { 
+                                                    opacity: fadeAnim,
+                                                    transform: [{ 
+                                                        translateY: Animated.multiply(fadeAnim, new Animated.Value(-20 + index * 2))
+                                                    }]
+                                                }
+                                            ]}
+                                        >
+                                            <LinearGradient
+                                                colors={['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.04)']}
+                                                style={styles.musicRowGradient}
+                                            >
+                                                <View style={styles.albumImageContainer}>
+                                                    <Image 
+                                                        source={{ uri: item.album.cover }} 
+                                                        style={styles.modernMusicImage} 
+                                                    />
+                                                    <LinearGradient
+                                                        colors={['transparent', 'rgba(0,0,0,0.3)']}
+                                                        style={styles.imageOverlay}
+                                                    />
+                                                </View>
+                                                
+                                                <TouchableOpacity 
+                                                    style={styles.modernMusicInfo} 
+                                                    onPress={() => selectMusic(item)}
+                                                >
+                                                    <Text style={styles.modernMusicName} numberOfLines={1}>
+                                                        {item.title}
+                                                    </Text>
+                                                    <Text style={styles.modernSingerName} numberOfLines={1}>
+                                                        {item.artist.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+
+                                                <TouchableOpacity
+                                                    style={styles.modernPlayButton}
+                                                    onPress={() => handleTrackSelect(item)}
+                                                >
+                                                    <LinearGradient
+                                                        colors={currentTrack?.id === item.id && isPlaying 
+                                                            ? ['#ff6b6b', '#ee5a24'] 
+                                                            : ['#667eea', '#764ba2']
+                                                        }
+                                                        style={styles.playButtonGradient}
+                                                    >
+                                                        <Icon
+                                                            name={currentTrack?.id === item.id && isPlaying ? 'pause' : 'play'}
+                                                            size={20}
+                                                            color="#fff"
+                                                        />
+                                                    </LinearGradient>
+                                                </TouchableOpacity>
+                                            </LinearGradient>
+                                        </Animated.View>
+                                    )}
+                                />
+                            )}
+                        </View>
+                    </LinearGradient>
+                </Animated.View>
+            </Animated.View>
         </Modal>
     );
 };
@@ -149,9 +267,61 @@ const VideoEdit = ({ route, navigation }) => {
     const [music, setMusic] = useState(null);
     const videoRef = useRef(null);
 
+    // Animation references
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const slideAnim = useRef(new Animated.Value(30)).current;
+    const scaleAnim = useRef(new Animated.Value(0.9)).current;
+    const buttonScaleAnim = useRef(new Animated.Value(1)).current;
+    const controlsOpacityAnim = useRef(new Animated.Value(1)).current;
+
     useEffect(() => {
         console.log('VideoEdit Screen', videoUri);
+        
+        // Initialize animations
+        Animated.parallel([
+            Animated.timing(fadeAnim, {
+                toValue: 1,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(slideAnim, {
+                toValue: 0,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(scaleAnim, {
+                toValue: 1,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start();
     }, []);
+
+    const animateButton = (callback) => {
+        Animated.sequence([
+            Animated.timing(buttonScaleAnim, {
+                toValue: 0.95,
+                duration: 100,
+                useNativeDriver: true,
+            }),
+            Animated.timing(buttonScaleAnim, {
+                toValue: 1,
+                duration: 100,
+                useNativeDriver: true,
+            }),
+        ]).start(callback);
+    };
+
+    const toggleControlsVisibility = () => {
+        Animated.timing(controlsOpacityAnim, {
+            toValue: controlsOpacityAnim._value === 1 ? 0.3 : 1,
+            duration: 300,
+            useNativeDriver: true,
+        }).start();
+    };
 
     const togglePlayPause = () => {
         setIsPlaying(!isPlaying);
@@ -208,156 +378,528 @@ const VideoEdit = ({ route, navigation }) => {
             soundWithVideo.pause();
         };
 
-        navigation.navigate('VideoPreview', { uri: videoUri, videoDimensions: videoDimensions, musicUri: soundWithVideo && music ? music.preview : null, competition: competition });
+        navigation.navigate('VideoPreview', { uri: videoUri, videoDimensions: videoDimensions, competition: competition });
     };
 
     return (
-        <View style={styles.container}>
-            <View style={styles.backButtonContainer}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <Icon name="arrow-back" size={24} color={videoUri ? "white" : "black"} />
-                </TouchableOpacity>
-            </View>
-            <View style={[styles.videoContainer, videoDimensions]}>
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar 
+                barStyle="light-content" 
+                backgroundColor="transparent" 
+                translucent 
+            />
+            
+            <LinearGradient
+                colors={['#000', '#1a1a1a']}
+                style={styles.mainContainer}
+            >
+                <Animated.View 
+                    style={[
+                        styles.container,
+                        { 
+                            opacity: fadeAnim,
+                            transform: [{ translateY: slideAnim }, { scale: scaleAnim }]
+                        }
+                    ]}
+                >
+                    {/* Modern Header */}
+                    <Animated.View style={[styles.modernHeader, { opacity: controlsOpacityAnim }]}>
+                        <TouchableOpacity 
+                            onPress={() => animateButton(() => navigation.goBack())} 
+                            style={styles.modernBackButton}
+                        >
+                            <Icon name="chevron-back" size={24} color="#fff" />
+                        </TouchableOpacity>
+                        
+                        <View style={styles.headerInfo}>
+                            <Text style={styles.headerTitle}>Edit Video</Text>
+                            <Text style={styles.headerSubtitle}>
+                                {competition?.name || competition?.competition?.name || 'Add music and effects'}
+                            </Text>
+                        </View>
 
-                {videoUri ? (
-                    <Video
-                        ref={videoRef}
-                        source={{ uri: videoUri }}
-                        style={videoDimensions}
-                        resizeMode="cover"
-                        paused={!isPlaying}
-                        muted={soundWithVideo ? true : isMuted}
-                        repeat={true}
-                        onEnd={()=> soundWithVideo ? handleVideoEnd() : null}
-                    />
-                )
-                    :
-                    <Text>Video Player Placeholder</Text>
-                }
-            </View>
+                        <TouchableOpacity 
+                            onPress={toggleControlsVisibility}
+                            style={styles.controlsToggle}
+                        >
+                            <Icon name="options-outline" size={24} color="#fff" />
+                        </TouchableOpacity>
+                    </Animated.View>
 
-            <View style={styles.controls}>
-                <TouchableOpacity onPress={openMusicModal}>
-                    <Icon name="music-note" size={30} color="white" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={togglePlayPause}>
-                    <Icon name={isPlaying ? 'pause' : 'play-arrow'} size={30} color="white" />
-                </TouchableOpacity>
-                {!soundWithVideo && <TouchableOpacity onPress={() => setIsMuted(!isMuted)}>
-                    <Icon name={isMuted ? 'volume-off' : 'volume-up'} size={30} color="white" />
-                </TouchableOpacity>}
-            </View>
+                    {/* Video Container with Touch Area */}
+                    <TouchableOpacity 
+                        style={styles.videoTouchArea}
+                        onPress={toggleControlsVisibility}
+                        activeOpacity={1}
+                    >
+                        <View style={[styles.modernVideoContainer, videoDimensions]}>
+                            {videoUri ? (
+                                <>
+                                    <Video
+                                        ref={videoRef}
+                                        source={{ uri: videoUri }}
+                                        style={videoDimensions}
+                                        resizeMode="cover"
+                                        paused={!isPlaying}
+                                        muted={soundWithVideo ? true : isMuted}
+                                        repeat={true}
+                                        onEnd={() => soundWithVideo ? handleVideoEnd() : null}
+                                    />
+                                    
+                                    {/* Video Overlay */}
+                                    <LinearGradient
+                                        colors={['transparent', 'rgba(0,0,0,0.2)', 'transparent']}
+                                        style={styles.videoOverlay}
+                                        pointerEvents="none"
+                                    />
+                                </>
+                            ) : (
+                                <View style={styles.videoPlaceholder}>
+                                    <Icon name="videocam-outline" size={64} color="rgba(255,255,255,0.3)" />
+                                    <Text style={styles.placeholderText}>Video Player</Text>
+                                </View>
+                            )}
+                        </View>
+                    </TouchableOpacity>
 
-            <View style={styles.navigationButtons}>
-                <TouchableOpacity style={styles.nextButton} onPress={() => navigateVideoPreview()}>
-                    <Text style={styles.nextButtonText}>Next</Text>
-                </TouchableOpacity>
-            </View>
+                    {/* Modern Control Bar */}
+                    <Animated.View 
+                        style={[
+                            styles.modernControlBar,
+                            { 
+                                opacity: controlsOpacityAnim,
+                                transform: [{ translateY: Animated.multiply(controlsOpacityAnim, -10) }]
+                            }
+                        ]}
+                    >
+                        <LinearGradient
+                            colors={['rgba(0,0,0,0.8)', 'rgba(0,0,0,0.6)']}
+                            style={styles.controlBarGradient}
+                        >
+                            <View style={styles.controlsContainer}>
+                                {/* Play/Pause Control */}
+                                <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                    <TouchableOpacity 
+                                        style={styles.modernPlayControl}
+                                        onPress={() => animateButton(togglePlayPause)}
+                                    >
+                                        <LinearGradient
+                                            colors={['rgba(255,255,255,0.25)', 'rgba(255,255,255,0.15)']}
+                                            style={styles.playControlGradient}
+                                        >
+                                            <Icon 
+                                                name={isPlaying ? 'pause' : 'play'} 
+                                                size={32} 
+                                                color="#fff"
+                                                style={!isPlaying ? { marginLeft: 3 } : {}}
+                                            />
+                                        </LinearGradient>
+                                    </TouchableOpacity>
+                                </Animated.View>
 
-            {isMusicModalVisible && <MusicModal visible={isMusicModalVisible} onClose={closeMusciModal} handleTrackSelectWithVideo={handleTrackSelectWithVideo} />}
-        </View>
+                                {/* Volume Control */}
+                                {!soundWithVideo && (
+                                    <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                        <TouchableOpacity 
+                                            style={styles.modernControlButton}
+                                            onPress={() => animateButton(() => setIsMuted(!isMuted))}
+                                        >
+                                            <LinearGradient
+                                                colors={isMuted ? ['#6c757d', '#495057'] : ['#28a745', '#20c997']}
+                                                style={styles.controlButtonGradient}
+                                            >
+                                                <Icon 
+                                                    name={isMuted ? 'volume-mute-outline' : 'volume-high-outline'} 
+                                                    size={24} 
+                                                    color="#fff" 
+                                                />
+                                            </LinearGradient>
+                                            <Text style={styles.controlLabel}>
+                                                {isMuted ? 'Muted' : 'Audio'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </Animated.View>
+                                )}
+                            </View>
+                        </LinearGradient>
+                    </Animated.View>
+
+                    {/* Modern Next Button */}
+                    <Animated.View 
+                        style={[
+                            styles.modernNavigationContainer,
+                            { 
+                                opacity: controlsOpacityAnim,
+                                transform: [{ scale: buttonScaleAnim }]
+                            }
+                        ]}
+                    >
+                        <TouchableOpacity 
+                            style={styles.modernNextButton} 
+                            onPress={() => animateButton(navigateVideoPreview)}
+                        >
+                            <LinearGradient
+                                colors={['#ff6b6b', '#ee5a24']}
+                                style={styles.nextButtonGradient}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                            >
+                                <Text style={styles.modernNextButtonText}>Next</Text>
+                                <Icon name="chevron-forward" size={20} color="#fff" />
+                            </LinearGradient>
+                        </TouchableOpacity>
+                    </Animated.View>
+
+                    {/* Music Modal */}
+                    {isMusicModalVisible && (
+                        <MusicModal 
+                            visible={isMusicModalVisible} 
+                            onClose={closeMusciModal} 
+                            handleTrackSelectWithVideo={handleTrackSelectWithVideo} 
+                        />
+                    )}
+                </Animated.View>
+            </LinearGradient>
+        </SafeAreaView>
     );
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000' },
-    backButtonContainer: {
-        position: 'absolute',
-        top: 10,
-        left: 10,
-        zIndex: 10,
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#000',
     },
-    backButton: {
-        padding: 10,
+    mainContainer: {
+        flex: 1,
     },
-    videoContainer: { width: '100%', justifyContent: 'center', alignItems: 'center', backgroundColor: '#333' },
-    controls: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        width: '60%',
-        position: 'absolute',
-        bottom: 100,
-    },
-    navigationButtons: {
-        flexDirection: 'row',
-        position: 'absolute',
-        bottom: 35,
-    },
-    nextButton: {
-        backgroundColor: '#B94EA0',
-        width: 100,
-        height: 40,
-        borderRadius: 10,
-        flexDirection: 'row',
+    container: {
+        flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
     },
-    nextButtonText: {
-        fontSize: 20,
-        color: 'white',
-    },
-    modalContainer: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.9)',
-        paddingTop: 60,
-        paddingHorizontal: 20,
-    },
-    searchBar: {
-        height: 40,
-        backgroundColor: '#333',
-        borderRadius: 10,
-        paddingHorizontal: 10,
-        color: '#fff',
-    },
-    loader: {
-        marginTop: 20,
-        alignSelf: 'center',
-    },
-    musicRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 10,
-        borderBottomColor: '#444',
-        borderBottomWidth: 1,
-    },
-    musicImage: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        marginRight: 10,
-    },
-    musicInfo: {
-        flex: 1,
-    },
-    musicName: {
-        color: '#fff',
-        fontSize: 16,
-    },
-    singerName: {
-        color: '#888',
-        fontSize: 14,
-    },
-    playPauseButton: {
-        padding: 10,
-    },
-    musicPlayerControls: {
+
+    // Modern Header Styles
+    modernHeader: {
         position: 'absolute',
-        bottom: 50,
+        top: 0,
         left: 0,
         right: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 15,
+        paddingTop: 50,
+        zIndex: 10,
+        backgroundColor: 'rgba(0,0,0,0.3)',
+    },
+    modernBackButton: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 8,
+    },
+    headerInfo: {
+        flex: 1,
+        marginLeft: 15,
+    },
+    headerTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#fff',
+        marginBottom: 2,
+    },
+    headerSubtitle: {
+        fontSize: 14,
+        color: 'rgba(255, 255, 255, 0.7)',
+    },
+    controlsToggle: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+
+    // Video Container Styles
+    videoTouchArea: {
+        flex: 1,
+        width: '100%',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modernVideoContainer: {
+        width: '100%',
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#1a1a1a',
+        position: 'relative',
+    },
+    videoOverlay: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        pointerEvents: 'none',
+    },
+    videoPlaceholder: {
+        justifyContent: 'center',
+        alignItems: 'center',
+        flex: 1,
+    },
+    placeholderText: {
+        color: 'rgba(255, 255, 255, 0.5)',
+        fontSize: 16,
+        marginTop: 10,
+    },
+
+
+
+    // Modern Control Bar
+    modernControlBar: {
+        position: 'absolute',
+        bottom: 100,
+        left: 0,
+        right: 0,
+    },
+    controlBarGradient: {
+        paddingHorizontal: 20,
+        paddingVertical: 20,
+    },
+    controlsContainer: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 60,
+    },
+    modernControlButton: {
+        alignItems: 'center',
+    },
+    controlButtonGradient: {
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        justifyContent: 'center',
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 6,
+    },
+    controlLabel: {
+        color: '#fff',
+        fontSize: 12,
+        fontWeight: '600',
+        marginTop: 8,
+        textAlign: 'center',
+    },
+    modernPlayControl: {
+        alignItems: 'center',
+    },
+    playControlGradient: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 2,
+        borderColor: 'rgba(255,255,255,0.3)',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.4,
+        shadowRadius: 16,
+        elevation: 10,
+    },
+
+    // Modern Navigation
+    modernNavigationContainer: {
+        position: 'absolute',
+        bottom: 30,
+        left: 20,
+        right: 20,
+    },
+    modernNextButton: {
+        borderRadius: 25,
+        overflow: 'hidden',
+        shadowColor: '#ff6b6b',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    nextButtonGradient: {
+        flexDirection: 'row',
+        paddingVertical: 16,
+        paddingHorizontal: 32,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    trackName: {
+    modernNextButtonText: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#fff',
+        marginRight: 8,
+    },
+
+    // Modern Modal Styles
+    modernModalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.9)',
+        justifyContent: 'flex-end',
+    },
+    modernModalContainer: {
+        flex: 1,
+        marginTop: 100,
+        borderTopLeftRadius: 25,
+        borderTopRightRadius: 25,
+        overflow: 'hidden',
+    },
+    modalGradient: {
+        flex: 1,
+        paddingBottom: 30,
+    },
+    modernModalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 20,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(255,255,255,0.1)',
+    },
+    modernCloseButton: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modernModalTitle: {
+        flex: 1,
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#fff',
+        textAlign: 'center',
+    },
+    headerSpacer: {
+        width: 40,
+    },
+
+    // Search Container
+    searchContainer: {
+        paddingHorizontal: 20,
+        paddingVertical: 20,
+    },
+    searchBarContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 25,
+    },
+    modernSearchBar: {
+        flex: 1,
+        fontSize: 16,
+        color: '#fff',
+        marginLeft: 12,
+    },
+
+    // Music List Container
+    musicListContainer: {
+        flex: 1,
+        paddingHorizontal: 20,
+    },
+    modernLoader: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    loaderIconContainer: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 20,
+        shadowColor: '#667eea',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    loaderText: {
+        color: '#fff',
+        fontSize: 18,
+        fontWeight: '600',
+    },
+
+    // Modern Music Row
+    modernMusicRow: {
+        marginBottom: 12,
+        borderRadius: 16,
+        overflow: 'hidden',
+    },
+    musicRowGradient: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 16,
+    },
+    albumImageContainer: {
+        position: 'relative',
+        marginRight: 16,
+    },
+    modernMusicImage: {
+        width: 56,
+        height: 56,
+        borderRadius: 12,
+    },
+    imageOverlay: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: 20,
+        borderBottomLeftRadius: 12,
+        borderBottomRightRadius: 12,
+    },
+    modernMusicInfo: {
+        flex: 1,
+    },
+    modernMusicName: {
         color: '#fff',
         fontSize: 16,
-        marginBottom: 10,
+        fontWeight: '600',
+        marginBottom: 4,
     },
-    closeButton: {
-        position: 'absolute',
-        top: 20,
-        right: 20,
+    modernSingerName: {
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontSize: 14,
+    },
+    modernPlayButton: {
+        borderRadius: 20,
+        overflow: 'hidden',
+    },
+    playButtonGradient: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        justifyContent: 'center',
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 6,
     },
 });
 

@@ -45,7 +45,7 @@ function AppNavigator() {
   useEffect(() => {
     LogBox.ignoreAllLogs(true);
     GoogleSignin.configure({
-      webClientId: '528751908224-u4d7cuelmvmfsbv6qtsvlhki5ijccqgd.apps.googleusercontent.com',
+      webClientId: '533914312413-REPLACE_WITH_YOUR_ACTUAL_CLIENT_ID.apps.googleusercontent.com',
     });
   }, []);
 

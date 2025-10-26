@@ -151,6 +151,15 @@ const Login = ({ navigation }) => {
     try {
       // Debug Google Sign-In setup
       console.log('=== Starting Google Login Debug ===');
+      console.log('Current configuration check...');
+      
+      // Check current configuration
+      try {
+        const currentUser = await GoogleSignin.getCurrentUser();
+        console.log('Current user:', currentUser);
+      } catch (configError) {
+        console.log('No current user or config error:', configError.message);
+      }
       
       // Wait a moment to ensure GoogleSignin is fully initialized
       await new Promise(resolve => setTimeout(resolve, 1000));

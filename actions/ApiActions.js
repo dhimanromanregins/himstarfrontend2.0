@@ -3,6 +3,28 @@ import { ENDPOINTS, MusicAPI, MusciAPIKey } from "./APIs";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ToastAndroid } from "react-native";
 
+// Configure axios defaults
+axios.defaults.timeout = 30000; // 30 second timeout
+axios.defaults.headers.post['Content-Type'] = 'application/json';
+
+// Network connectivity test function
+export const testNetworkConnectivity = async () => {
+    try {
+        console.log('Testing network connectivity to:', ENDPOINTS.login);
+        const response = await axios.get('http://httpbin.org/get', { timeout: 5000 });
+        console.log('External network test successful:', response.status);
+        
+        // Test server connectivity
+        const serverTest = await axios.get(ENDPOINTS.login.replace('/login/', '/'), { timeout: 5000 });
+        console.log('Server connectivity test successful:', serverTest.status);
+        return true;
+    } catch (error) {
+        console.log('Network connectivity test failed:', error.message);
+        console.log('Error code:', error.code);
+        return false;
+    }
+};
+
 
 const logoutUser = async(navigation)=>{
     await AsyncStorage.removeItem('AuthToken');
@@ -51,11 +73,40 @@ export const userGoogleRegistration = async (data) => {
 export const userLogin = async (data) => {
     try {
         console.log('ENDPOINTS.login>>>', ENDPOINTS.login)
-        const response = await axios.post(ENDPOINTS.login, data);
+        console.log('Login data being sent:', data);
+        
+        // Test basic connectivity
+        console.log('Testing network connectivity...');
+        
+        const response = await axios.post(ENDPOINTS.login, data, {
+            timeout: 15000,
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+            }
+        });
+        console.log('Login successful:', response.status, response.data);
         return [response.status, response.data];
     } catch (error) {
-        console.log('Registration API error:', error?.response?.data);
-        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+        console.log('Login API error - Full error:', error);
+        console.log('Login API error - Response:', error?.response);
+        console.log('Login API error - Response data:', error?.response?.data);
+        console.log('Login API error - Response status:', error?.response?.status);
+        console.log('Login API error - Network error:', error?.code);
+        console.log('Login API error - Message:', error?.message);
+        console.log('Login API error - Config:', error?.config?.url);
+        
+        // Test if it's a network connectivity issue
+        if (error?.code === 'ERR_NETWORK') {
+            console.log('NETWORK ERROR: Cannot reach server. Possible causes:');
+            console.log('1. Server is down or not accessible');
+            console.log('2. Wrong IP address or URL');
+            console.log('3. Network connectivity issues');
+            console.log('4. Firewall blocking the connection');
+            console.log('5. Testing on real device without proper network access');
+        }
+        
+        return [error?.response?.status || 500, error?.response?.data || 'Network error: Cannot reach server'];
     }
 };
 
@@ -105,7 +156,7 @@ export const searchMusic = async (query = 'diljit') => {
     }
 };
 
-export const mergeVideo = async (navigation, data) => {
+export const mergeVideo = async (navigation, data, onUploadProgress = null) => {
     try {
         const token = await getAuthToken();
         const response = await axios.post(ENDPOINTS.mergeVideo, data, {
@@ -113,6 +164,18 @@ export const mergeVideo = async (navigation, data) => {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'multipart/form-data',
             },
+            onUploadProgress: (progressEvent) => {
+                if (onUploadProgress && progressEvent.total) {
+                    const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+                    console.log('🔄 mergeVideo progress:', percentCompleted + '%', 
+                               'loaded:', progressEvent.loaded, 
+                               'total:', progressEvent.total);
+                    onUploadProgress(percentCompleted);
+                } else if (onUploadProgress) {
+                    console.log('⚠️ mergeVideo progress event missing total:', progressEvent);
+                }
+            },
+            timeout: 120000, // 2 minute timeout for video merging
         });
         return [response.status, response.data];
     } catch (error) {
@@ -530,7 +593,7 @@ export const fetchSpecificCompetition = async (navigation, id, compType='null') 
     }
 };
 
-export const saveTempParticipant = async (navigation, data) => {
+export const saveTempParticipant = async (navigation, data, onUploadProgress = null) => {
     try {
         const token = await getAuthToken();
         const response = await axios.post(ENDPOINTS.saveTempParticipant, data, {
@@ -538,6 +601,18 @@ export const saveTempParticipant = async (navigation, data) => {
               Authorization: `Bearer ${token}`,
               'Content-Type': 'multipart/form-data',
             },
+            onUploadProgress: (progressEvent) => {
+                if (onUploadProgress && progressEvent.total) {
+                    const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+                    console.log('📤 saveTempParticipant progress:', percentCompleted + '%', 
+                               'loaded:', progressEvent.loaded, 
+                               'total:', progressEvent.total);
+                    onUploadProgress(percentCompleted);
+                } else if (onUploadProgress) {
+                    console.log('⚠️ saveTempParticipant progress event missing total:', progressEvent);
+                }
+            },
+            timeout: 60000, // 60 second timeout for large videos
         });
         return [response.status, response.data];
     } catch (error) {
@@ -668,6 +743,27 @@ export const referralHistory = async (navigation) => {
         return [response.status, response.data];
     } catch (error) {
         console.log('error?.response?.data>>>', error?.response?.data);
+        if (error?.response?.status === 401){
+            await logoutUser(navigation)
+        }
+        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+    }
+};
+
+export const deleteParticipant = async (navigation, competitionId) => {
+    try {
+        const token = await getAuthToken();
+        const response = await axios.delete(ENDPOINTS.deleteParticipant, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            data: {
+                competition_id: competitionId
+            }
+        });
+        return [response.status, response.data];
+    } catch (error) {
+        console.log('Delete participant error:', error?.response?.data);
         if (error?.response?.status === 401){
             await logoutUser(navigation)
         }

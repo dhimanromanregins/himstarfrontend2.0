@@ -1,8 +1,24 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Dimensions, ToastAndroid, Text, ScrollView, Image, Modal } from 'react-native';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { 
+  View, 
+  StyleSheet, 
+  TouchableOpacity, 
+  ActivityIndicator, 
+  Dimensions, 
+  ToastAndroid, 
+  Text, 
+  ScrollView, 
+  Image, 
+  Modal, 
+  StatusBar,
+  Animated,
+  Easing,
+  SafeAreaView 
+} from 'react-native';
 import Video from 'react-native-video';
 import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import Icon from 'react-native-vector-icons/Ionicons';
+import LinearGradient from 'react-native-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { PERMISSIONS, request, RESULTS } from 'react-native-permissions';
@@ -17,6 +33,12 @@ const VideoCreate = ({ route, navigation }) => {
     const [videoDimensions, setVideoDimensions] = useState({ width: '100%', height: 300 });
     const screenWidth = Dimensions.get('window').width;
     const [rulesAccepted, setRulesAccepted] = useState(false);
+
+    // Animation references
+    const slideAnim = useRef(new Animated.Value(50)).current;
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const scaleAnim = useRef(new Animated.Value(0.9)).current;
+    const buttonScaleAnim = useRef(new Animated.Value(1)).current;
     const [loading, setLoading] = useState(false);
     const [compressToUri, setCompressToUri] = useState(null);
     const rules = [
@@ -30,6 +52,45 @@ const VideoCreate = ({ route, navigation }) => {
         'Your video must be your original work.',
         'Once submitted, you cannot modify your video.',
     ];
+
+    // Animation effects
+    useEffect(() => {
+        Animated.parallel([
+            Animated.timing(fadeAnim, {
+                toValue: 1,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(slideAnim, {
+                toValue: 0,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(scaleAnim, {
+                toValue: 1,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start();
+    }, []);
+
+    const animateButton = (callback) => {
+        Animated.sequence([
+            Animated.timing(buttonScaleAnim, {
+                toValue: 0.95,
+                duration: 100,
+                useNativeDriver: true,
+            }),
+            Animated.timing(buttonScaleAnim, {
+                toValue: 1,
+                duration: 100,
+                useNativeDriver: true,
+            }),
+        ]).start(callback);
+    };
 
     const compressVideo = async (videoUri, width, height) => {
         setLoading(true);
@@ -156,8 +217,8 @@ const VideoCreate = ({ route, navigation }) => {
     const VideoPlayerComponent = ({ uri }) => (
         <Video
             source={{ uri }}
-            style={videoDimensions}
-            resizeMode="cover"
+            style={styles.videoPlayer}
+            resizeMode="contain"
             paused={!isPlaying}
             repeat
         />
@@ -170,149 +231,593 @@ const VideoCreate = ({ route, navigation }) => {
     };
 
     return (
-        <>
-        {rulesAccepted ? (
-            <View
-                style={[
-                    styles.container,
-                    videoUri && { backgroundColor: 'black', justifyContent: 'center', alignItems: 'center' }
-                ]}
-            >
-                <View style={styles.backButtonContainer}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        <Icon name="arrow-back" size={24} color={videoUri ? "white" : "black"} />
-                    </TouchableOpacity>
-                </View>
-
-                {videoUri ? (
-                    <>
-                        <VideoPlayerComponent uri={videoUri} />
-                        <View style={[styles.videoOption, { bottom: 50, gap: 50 }]}>
-                            <TouchableOpacity
-                                style={styles.videoNextStep}
-                                onPress={() => setVideoUri(null)}
-                            >
-                                <Icon name='close' size={30} color="white" />
-                            </TouchableOpacity>
-    
-                            <TouchableOpacity
-                                style={styles.videoNextStep}
-                                onPress={togglePlayPause}
-                            >
-                                <Icon name={isPlaying ? 'pause' : 'play-arrow'} size={30} color="white" />
-                            </TouchableOpacity>
-    
-                            <TouchableOpacity
-                                style={styles.videoNextStep}
-                                onPress={navigateToVideoEdit}
-                            >
-                                <Icon name='arrow-right' size={30} color="white" />
-                            </TouchableOpacity>
-                        </View>
-                    </>
-                ) : (
-                    <>
-                        <View style={styles.cameraButton1}>
-                            <TouchableOpacity
-                                style={[styles.button, styles.uploadButton]}
-                                onPress={selectVideo}
-                            >
-                                <Image
-                                    source={require('../../assets/images/video_upload_btn.png')} // Path to the image
-                                    style={styles.buttonImage}
-                                />
-                                <Text style={styles.buttonText}>Upload</Text>
-                            </TouchableOpacity>
-                            {/* <TouchableOpacity
-                                style={[styles.button, styles.recordButton]}
-                                onPress={recordVideo}
-                            >
-                                <Image
-                                    source={require('../../assets/images/video_record_btn.png')} // Path to the image
-                                    style={styles.buttonImage}
-                                />
-                                <Text style={styles.buttonText}>Record</Text>
-                            </TouchableOpacity> */}
-                        </View>
-                    </>
-                )}
-                <Modal transparent={true} animationType="fade" visible={loading}>
-                    <View style={styles.loaderContainer}>
-                        <ActivityIndicator size="large" color='#B94EA0' />
-                    </View>
-                </Modal>
-            </View>
-        ) : (
-            <View style={styles.rulesMainContainer}>
-                <View style={styles.header}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        {/* <Text >←</Text> */}
-                        <Icon style={styles.backArrow} name="arrow-back" size={24} color="black" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerText}>Upload Rules</Text>
-                </View>
-    
-                <ScrollView contentContainerStyle={styles.rulesContainer}>
-                    {rules.map((rule, index) => (
-                        <View key={index} style={styles.ruleItem}>
-                            <Text style={styles.ruleNumber}>{index + 1}.</Text>
-                            <Text style={styles.ruleText}>{rule}</Text>
-                        </View>
-                    ))}
-                </ScrollView>
-    
-                <TouchableOpacity
-                    style={styles.proceedButton}
-                    onPress={() => setRulesAccepted(true)}
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar 
+                barStyle="light-content" 
+                backgroundColor="#B94EA0" 
+                translucent={false} 
+            />
+            
+            {rulesAccepted ? (
+                <LinearGradient
+                    colors={videoUri ? ['#000', '#000'] : ['#f8f9fa', '#ffffff']}
+                    style={styles.mainContainer}
                 >
-                    <Text style={styles.proceedButtonText}>I Agree & Continue</Text>
-                </TouchableOpacity>
-            </View>
-        )}
-        </>
+                    <Animated.View 
+                        style={[
+                            styles.container,
+                            { 
+                                opacity: fadeAnim,
+                                transform: [{ translateY: slideAnim }, { scale: scaleAnim }]
+                            }
+                        ]}
+                    >
+                        {/* Enhanced Header with Gradient - Similar to ViewComp */}
+                        <LinearGradient
+                            colors={['#B94EA0', '#764ba2']}
+                            style={styles.header}
+                            start={{x: 0, y: 0}}
+                            end={{x: 1, y: 1}}
+                        >
+                            <View style={styles.headerContent}>
+                                <TouchableOpacity 
+                                    onPress={() => animateButton(() => navigation.goBack())} 
+                                    style={styles.backButton}
+                                    activeOpacity={0.8}
+                                >
+                                    <View style={styles.backButtonCircle}>
+                                        <Icon name="chevron-back" size={24} color="#B94EA0" />
+                                    </View>
+                                </TouchableOpacity>
+                                <Text style={styles.title}>
+                                    {videoUri ? 'Preview Video' : 'Upload Video'}
+                                </Text>
+                                <View style={styles.headerSpacer} />
+                            </View>
+                        </LinearGradient>
+
+                        {videoUri ? (
+                            <Animated.View style={[styles.videoContainer, { opacity: fadeAnim }]}>
+                                <VideoPlayerComponent uri={videoUri} />
+                                <LinearGradient
+                                    colors={['transparent', 'rgba(0,0,0,0.8)']}
+                                    style={styles.videoControlsOverlay}
+                                >
+                                    <View style={styles.videoControls}>
+                                        <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                            <TouchableOpacity
+                                                style={styles.modernVideoControl}
+                                                onPress={() => animateButton(() => setVideoUri(null))}
+                                            >
+                                                <Icon name='close' size={28} color="white" />
+                                            </TouchableOpacity>
+                                        </Animated.View>
+        
+                                        <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                            <TouchableOpacity
+                                                style={[styles.modernVideoControl, styles.playButton]}
+                                                onPress={() => animateButton(togglePlayPause)}
+                                            >
+                                                <Icon name={isPlaying ? 'pause' : 'play'} size={32} color="white" />
+                                            </TouchableOpacity>
+                                        </Animated.View>
+        
+                                        <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                            <TouchableOpacity
+                                                style={styles.modernVideoControl}
+                                                onPress={() => animateButton(navigateToVideoEdit)}
+                                            >
+                                                <Icon name='checkmark' size={28} color="white" />
+                                            </TouchableOpacity>
+                                        </Animated.View>
+                                    </View>
+                                </LinearGradient>
+                            </Animated.View>
+                        ) : (
+                            <Animated.View style={[styles.uploadSection, { opacity: fadeAnim }]}>
+                                {/* Competition Info Card */}
+                                <LinearGradient
+                                    colors={['#667eea', '#764ba2']}
+                                    style={styles.competitionCard}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                >
+                                    <View style={styles.competitionCardContent}>
+                                        <Icon name="trophy" size={32} color="#fff" />
+                                        <View style={styles.competitionInfo}>
+                                            <Text style={styles.competitionTitle}>{competition?.name || 'Competition'}</Text>
+                                            <Text style={styles.competitionSubtitle}>Upload your best video</Text>
+                                        </View>
+                                    </View>
+                                </LinearGradient>
+
+                                {/* Upload Options */}
+                                <View style={styles.uploadOptions}>
+                                    <Text style={styles.sectionTitle}>Choose Upload Method</Text>
+                                    
+                                    <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                        <TouchableOpacity
+                                            style={styles.modernUploadButton}
+                                            onPress={() => animateButton(selectVideo)}
+                                        >
+                                            <LinearGradient
+                                                colors={['#ff6b6b', '#ee5a24']}
+                                                style={styles.uploadButtonGradient}
+                                                start={{ x: 0, y: 0 }}
+                                                end={{ x: 1, y: 1 }}
+                                            >
+                                                <Icon name="cloud-upload-outline" size={32} color="#fff" />
+                                                <Text style={styles.uploadButtonText}>Upload Video</Text>
+                                                <Text style={styles.uploadButtonSubtext}>Select from gallery</Text>
+                                            </LinearGradient>
+                                        </TouchableOpacity>
+                                    </Animated.View>
+
+                                    {/* Upload Tips */}
+                                    <View style={styles.tipsCard}>
+                                        <Text style={styles.tipsTitle}>Quick Tips</Text>
+                                        <View style={styles.tipItem}>
+                                            <Icon name="videocam" size={16} color="#667eea" />
+                                            <Text style={styles.tipText}>Maximum 5 minutes duration</Text>
+                                        </View>
+                                        <View style={styles.tipItem}>
+                                            <Icon name="image" size={16} color="#667eea" />
+                                            <Text style={styles.tipText}>HD quality (720p+) recommended</Text>
+                                        </View>
+                                        <View style={styles.tipItem}>
+                                            <Icon name="musical-notes" size={16} color="#667eea" />
+                                            <Text style={styles.tipText}>Clear audio quality</Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            </Animated.View>
+                        )}
+
+                        {/* Modern Loading Modal */}
+                        <Modal transparent={true} animationType="fade" visible={loading}>
+                            <View style={styles.modernLoaderContainer}>
+                                <LinearGradient
+                                    colors={['rgba(102, 126, 234, 0.9)', 'rgba(118, 75, 162, 0.9)']}
+                                    style={styles.loaderCard}
+                                >
+                                    <ActivityIndicator size="large" color='#fff' />
+                                    <Text style={styles.loaderText}>Processing Video...</Text>
+                                </LinearGradient>
+                            </View>
+                        </Modal>
+                    </Animated.View>
+                </LinearGradient>
+            ) : (
+                <LinearGradient
+                    colors={['#f8f9fa', '#ffffff']}
+                    style={styles.rulesMainContainer}
+                >
+                    {/* Enhanced Header with Gradient - Similar to ViewComp */}
+                    <LinearGradient
+                        colors={['#B94EA0', '#764ba2']}
+                        style={styles.header}
+                        start={{x: 0, y: 0}}
+                        end={{x: 1, y: 1}}
+                    >
+                        <View style={styles.headerContent}>
+                            <TouchableOpacity 
+                                onPress={() => animateButton(() => navigation.goBack())} 
+                                style={styles.backButton}
+                                activeOpacity={0.8}
+                            >
+                                <View style={styles.backButtonCircle}>
+                                    <Icon name="chevron-back" size={24} color="#B94EA0" />
+                                </View>
+                            </TouchableOpacity>
+                            <Text style={styles.title}>Competition Rules</Text>
+                            <View style={styles.headerSpacer} />
+                        </View>
+                    </LinearGradient>
+
+                    <Animated.ScrollView 
+                        contentContainerStyle={styles.modernRulesContainer}
+                        style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}
+                    >
+                        {/* Rules Header Card */}
+                        <LinearGradient
+                            colors={['#667eea', '#764ba2']}
+                            style={styles.rulesHeaderCard}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                        >
+                            <Icon name="document-text" size={40} color="#fff" />
+                            <Text style={styles.rulesHeaderTitle}>Upload Guidelines</Text>
+                            <Text style={styles.rulesHeaderSubtitle}>Please read carefully before proceeding</Text>
+                        </LinearGradient>
+
+                        {/* Modern Rules List */}
+                        <View style={styles.modernRulesList}>
+                            {rules.map((rule, index) => (
+                                <Animated.View 
+                                    key={index} 
+                                    style={[
+                                        styles.modernRuleItem,
+                                        { 
+                                            opacity: fadeAnim,
+                                            transform: [{ 
+                                                translateY: Animated.add(slideAnim, new Animated.Value(index * 5))
+                                            }]
+                                        }
+                                    ]}
+                                >
+                                    <LinearGradient
+                                        colors={['#667eea', '#764ba2']}
+                                        style={styles.ruleNumber}
+                                    >
+                                        <Text style={styles.ruleNumberText}>{index + 1}</Text>
+                                    </LinearGradient>
+                                    <Text style={styles.modernRuleText}>{rule}</Text>
+                                </Animated.View>
+                            ))}
+                        </View>
+
+                        {/* Agreement Button */}
+                        <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                            <TouchableOpacity
+                                style={styles.modernProceedButton}
+                                onPress={() => animateButton(() => setRulesAccepted(true))}
+                            >
+                                <LinearGradient
+                                    colors={['#ff6b6b', '#ee5a24']}
+                                    style={styles.proceedButtonGradient}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                >
+                                    <Icon name="checkmark-circle" size={24} color="#fff" />
+                                    <Text style={styles.modernProceedButtonText}>I Agree & Continue</Text>
+                                </LinearGradient>
+                            </TouchableOpacity>
+                        </Animated.View>
+                    </Animated.ScrollView>
+                </LinearGradient>
+            )}
+        </SafeAreaView>
     );
     
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1, alignItems: 'center', justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
-    fullWidthImage: {
-        width: '100%',
-        height: 500,
-        resizeMode: 'cover',
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#f8f9fa',
     },
-    cameraButton: {
-        marginTop: 150,
-        alignSelf: 'center',
+    mainContainer: {
+        flex: 1,
+    },
+    container: {
+        flex: 1,
+    },
+    
+    // Enhanced Header Styles - Similar to ViewComp
+    header: {
+        paddingBottom: 1,
+        elevation: 8,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+    },
+    headerContent: {
         flexDirection: 'row',
-        justifyContent: 'center',
         alignItems: 'center',
-    },
-    cameraButton1: {
-        position: 'absolute',
-        top: 100,
-        alignSelf: 'center',
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 50,
-    },
-    videoOption: {
-        flexDirection: 'row',
         justifyContent: 'space-between',
-        gap: 100,
-        position: 'absolute',
-        bottom: 120,
+        paddingHorizontal: 20,
+        paddingVertical: 15,
     },
-    videoNextStep: {
-        alignSelf: 'center',
-        width: 60,
-        height: 60,
-        borderRadius: 30,
-        backgroundColor: '#B94EA0',
+    backButton: {
+        width: 45,
+        height: 45,
+        borderRadius: 22.5,
         justifyContent: 'center',
         alignItems: 'center',
     },
+    backButtonCircle: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: '#fff',
+        justifyContent: 'center',
+        alignItems: 'center',
+        elevation: 4,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 4,
+    },
+    title: {
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: '#fff',
+        textAlign: 'center',
+        textShadowColor: 'rgba(0, 0, 0, 0.3)',
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: 2,
+    },
+    headerSpacer: {
+        width: 45,
+    },
+
+    // Video Container Styles
+    videoContainer: {
+        flex: 1,
+        position: 'relative',
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#000',
+        width: '100%',
+    },
+    videoPlayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'transparent',
+    },
+    videoControlsOverlay: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: 120,
+        justifyContent: 'flex-end',
+        paddingBottom: 30,
+    },
+    videoControls: {
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        alignItems: 'center',
+        paddingHorizontal: 40,
+    },
+    modernVideoControl: {
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 8,
+    },
+    playButton: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    },
+
+    // Upload Section Styles
+    uploadSection: {
+        flex: 1,
+        paddingHorizontal: 20,
+    },
+    competitionCard: {
+        marginTop: 20,
+        marginBottom: 30,
+        borderRadius: 20,
+        padding: 20,
+        shadowColor: '#667eea',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    competitionCardContent: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    competitionInfo: {
+        marginLeft: 15,
+        flex: 1,
+    },
+    competitionTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#fff',
+        marginBottom: 4,
+    },
+    competitionSubtitle: {
+        fontSize: 14,
+        color: 'rgba(255, 255, 255, 0.8)',
+    },
+
+    uploadOptions: {
+        flex: 1,
+    },
+    sectionTitle: {
+        fontSize: 24,
+        fontWeight: '700',
+        color: '#333',
+        marginBottom: 20,
+        textAlign: 'center',
+    },
+    modernUploadButton: {
+        marginBottom: 30,
+        borderRadius: 20,
+        overflow: 'hidden',
+        shadowColor: '#ff6b6b',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    uploadButtonGradient: {
+        paddingVertical: 25,
+        paddingHorizontal: 30,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    uploadButtonText: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#fff',
+        marginTop: 8,
+    },
+    uploadButtonSubtext: {
+        fontSize: 14,
+        color: 'rgba(255, 255, 255, 0.8)',
+        marginTop: 4,
+    },
+
+    // Tips Card Styles
+    tipsCard: {
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        padding: 20,
+        marginTop: 10,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 8,
+        elevation: 4,
+    },
+    tipsTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#333',
+        marginBottom: 15,
+    },
+    tipItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    tipText: {
+        fontSize: 14,
+        color: '#666',
+        marginLeft: 10,
+        flex: 1,
+    },
+
+    // Modern Loading Styles
+    modernLoaderContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    },
+    loaderCard: {
+        paddingHorizontal: 40,
+        paddingVertical: 30,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    loaderText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '600',
+        marginTop: 15,
+        textAlign: 'center',
+    },
+
+    // Rules Container Styles
+    rulesMainContainer: {
+        flex: 1,
+    },
+    modernRulesContainer: {
+        padding: 20,
+    },
+    rulesHeaderCard: {
+        borderRadius: 20,
+        padding: 30,
+        alignItems: 'center',
+        marginBottom: 30,
+        shadowColor: '#667eea',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    rulesHeaderTitle: {
+        fontSize: 24,
+        fontWeight: '700',
+        color: '#fff',
+        marginTop: 15,
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    rulesHeaderSubtitle: {
+        fontSize: 16,
+        color: 'rgba(255, 255, 255, 0.8)',
+        textAlign: 'center',
+    },
+
+    // Modern Rules List
+    modernRulesList: {
+        marginBottom: 30,
+    },
+    modernRuleItem: {
+        flexDirection: 'row',
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        padding: 20,
+        marginBottom: 15,
+        alignItems: 'flex-start',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.08,
+        shadowRadius: 8,
+        elevation: 3,
+    },
+    ruleNumber: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 15,
+        marginTop: 2,
+    },
+    ruleNumberText: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: '#fff',
+    },
+    modernRuleText: {
+        flex: 1,
+        fontSize: 16,
+        lineHeight: 24,
+        color: '#333',
+        fontWeight: '500',
+    },
+
+    // Modern Proceed Button
+    modernProceedButton: {
+        borderRadius: 20,
+        overflow: 'hidden',
+        marginBottom: 30,
+        shadowColor: '#ff6b6b',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    proceedButtonGradient: {
+        flexDirection: 'row',
+        paddingVertical: 18,
+        paddingHorizontal: 30,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    modernProceedButtonText: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#fff',
+        marginLeft: 10,
+    },
+
+    // Legacy styles for video player compatibility
     pauseIconContainer: {
         position: 'absolute',
         top: '50%',
@@ -324,105 +829,6 @@ const styles = StyleSheet.create({
         borderRadius: 30,
         width: 50,
         height: 50,
-    },
-    rulesMainContainer: {
-        flex: 1,
-        backgroundColor: '#f4f4f9',
-        padding: 20,
-    },
-    backButtonContainer: {
-        position: 'absolute',
-        top: 10,
-        left: 10,
-        zIndex: 10,
-    },
-    backButton: {
-        padding: 10,
-    },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 20,
-    },
-    headerText: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        color: '#333',
-    },
-    rulesContainer: {
-        paddingBottom: 20,
-    },
-    ruleItem: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        marginBottom: 15,
-        backgroundColor: '#fff',
-        padding: 15,
-        borderRadius: 10,
-        shadowColor: '#000',
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
-        elevation: 5,
-    },
-    ruleNumber: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#B94EA0',
-        marginRight: 10,
-    },
-    ruleText: {
-        fontSize: 16,
-        color: '#555',
-        flex: 1,
-    },
-    proceedButton: {
-        backgroundColor: '#B94EA0',
-        padding: 15,
-        borderRadius: 10,
-        alignItems: 'center',
-        shadowColor: '#000',
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
-        elevation: 5,
-        marginTop: 20,
-    },
-    proceedButtonText: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: 'bold',
-    },
-    button: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 10,
-        borderRadius: 20,
-        width: 120,
-        height: 120,
-        backgroundColor: '#211E74',
-        marginHorizontal: 10,
-    },
-    uploadButton: {
-        backgroundColor: '#211E74', // Blue background for Upload
-    },
-    recordButton: {
-        backgroundColor: '#211E74', // Darker blue background for Record
-    },
-    buttonText: {
-        color: '#fff',
-        marginTop: 10,
-        fontSize: 16,
-        textAlign: 'center',
-    },
-    buttonImage: {
-        width: 50,
-        height: 50,
-        marginBottom: 5,
-    },
-    loaderContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.7)',
     },
 });
 

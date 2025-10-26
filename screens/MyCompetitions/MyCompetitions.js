@@ -1,15 +1,20 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, FlatList, RefreshControl, Modal, ActivityIndicator, Image, StatusBar, Platform, SafeAreaView } from "react-native";
+import React, { useEffect, useState, useRef } from "react";
+import { View, Text, TouchableOpacity, StyleSheet, FlatList, RefreshControl, Modal, ActivityIndicator, Image, StatusBar, Platform, SafeAreaView, Animated, Easing, ScrollView } from "react-native";
 import { useFocusEffect } from '@react-navigation/native';
 import { myCompetitions } from "../../actions/ApiActions";
 import { BASE_URL } from "../../actions/APIs";
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import Icon from 'react-native-vector-icons/Ionicons';
 import LinearGradient from 'react-native-linear-gradient';
 
 const MyCompetitions = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [competitions, setCompetitions] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
+  
+  // Animation references for modern transitions
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.95)).current;
+  const slideAnim = useRef(new Animated.Value(50)).current;
 
   const fetchCompetitions = async () => {
     setLoading(true);
@@ -18,6 +23,28 @@ const MyCompetitions = ({ navigation }) => {
     if (result[0] === 200) {
       console.log(result[1], '----------')
       setCompetitions(result[1]);
+      
+      // Trigger entry animations after data loads
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 800,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(scaleAnim, {
+          toValue: 1,
+          tension: 50,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 600,
+          easing: Easing.out(Easing.back(1.1)),
+          useNativeDriver: true,
+        }),
+      ]).start();
     }
     setLoading(false);
     setRefreshing(false);
@@ -43,7 +70,179 @@ const MyCompetitions = ({ navigation }) => {
     navigation.navigate('ViewComp', { compId: comp.id, compType: comp.competition_type });
   };
 
-  const renderCompetitions = ({ item: comp }) => {
+  // Animated Competition Item Component (similar to Profile.js)
+  const AnimatedCompetitionItem = React.memo(({comp, index, onPress, imageUrl}) => {
+    const animatedValue = useRef(new Animated.Value(0)).current;
+    
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        Animated.timing(animatedValue, {
+          toValue: 1,
+          duration: 600,
+          delay: index * 150,
+          easing: Easing.out(Easing.back(1.1)),
+          useNativeDriver: true,
+        }).start();
+      }, 100);
+      
+      return () => clearTimeout(timer);
+    }, [index]);
+
+    return (
+      <Animated.View
+        style={{
+          opacity: animatedValue,
+          transform: [
+            {
+              translateY: animatedValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: [50, 0],
+              }),
+            },
+            {
+              scale: animatedValue.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.9, 1],
+              }),
+            },
+          ],
+        }}>
+        <TouchableOpacity
+          onPress={() => (!comp.is_close ? onPress(comp) : null)}
+          style={styles.competitionContainer}
+          activeOpacity={comp.is_active ? 0.85 : 1}
+        >
+          <LinearGradient
+            colors={['#ffffff', '#f8f9fa']}
+            style={[styles.card, !comp.is_active && styles.inactiveCard]}
+          >
+            {/* Card Image */}
+            <View style={styles.cardImageContainer}>
+              <Image
+                source={{ uri: imageUrl || 'https://via.placeholder.com/400x200.png?text=Competition+Image' }}
+                style={[styles.cardImage, !comp.is_active && styles.inactiveImage]}
+                onError={() => console.log('Image failed to load:', imageUrl)}
+              />
+              <LinearGradient
+                colors={['transparent', 'rgba(0,0,0,0.8)']}
+                style={styles.imageOverlay}
+              >
+                <View style={styles.statusContainer}>
+                  <LinearGradient
+                    colors={comp.is_active 
+                      ? ['#4ade80', '#22c55e'] 
+                      : comp.is_close 
+                      ? ['#ef4444', '#dc2626'] 
+                      : ['#f59e0b', '#d97706']
+                    }
+                    style={styles.statusBadge}
+                  >
+                    <Icon 
+                      name={comp.is_active ? "checkmark-circle" : comp.is_close ? "close-circle" : "pause-circle"} 
+                      size={16} 
+                      color="#fff" 
+                    />
+                    <Text style={styles.statusText}>
+                      {comp.is_active ? "ACTIVE" : comp.is_close ? "CLOSED" : "INACTIVE"}
+                    </Text>
+                  </LinearGradient>
+                </View>
+              </LinearGradient>
+            </View>
+            
+            {/* Card Content */}
+            <View style={styles.cardContent}>
+              <Text style={styles.cardTitle} numberOfLines={2}>{comp.name}</Text>
+              
+              {/* Registration Details */}
+              <View style={styles.detailsSection}>
+                <View style={styles.detailRow}>
+                  <View style={styles.detailItem}>
+                    <LinearGradient
+                      colors={['#10b981', '#059669']}
+                      style={styles.iconContainer}
+                    >
+                      <Icon name="calendar" size={14} color="#fff" />
+                    </LinearGradient>
+                    <View style={styles.detailTextContainer}>
+                      <Text style={styles.detailLabel}>Registration Start</Text>
+                      <Text style={styles.detailValue}>{comp.registration_open_date}</Text>
+                    </View>
+                  </View>
+                </View>
+                
+                <View style={styles.detailRow}>
+                  <View style={styles.detailItem}>
+                    <LinearGradient
+                      colors={['#ef4444', '#dc2626']}
+                      style={styles.iconContainer}
+                    >
+                      <Icon name="calendar" size={14} color="#fff" />
+                    </LinearGradient>
+                    <View style={styles.detailTextContainer}>
+                      <Text style={styles.detailLabel}>Registration End</Text>
+                      <Text style={styles.detailValue}>{comp.registration_close_date}</Text>
+                    </View>
+                  </View>
+                </View>
+                
+                {/* Participants Info with Progress */}
+                <View style={styles.participantSection}>
+                  <View style={styles.participantHeader}>
+                    <LinearGradient
+                      colors={['#3b82f6', '#2563eb']}
+                      style={styles.iconContainer}
+                    >
+                      <Icon name="people" size={14} color="#fff" />
+                    </LinearGradient>
+                    <Text style={styles.participantLabel}>Participants</Text>
+                    <Text style={styles.participantCount}>
+                      {comp.max_participants - comp.remaining_slots}/{comp.max_participants}
+                    </Text>
+                  </View>
+                  
+                  <View style={styles.progressBarContainer}>
+                    <View style={styles.progressBar}>
+                      <LinearGradient
+                        colors={['#B94EA0', '#764ba2']}
+                        style={[styles.progressFill, {
+                          width: `${((comp.max_participants - comp.remaining_slots) / comp.max_participants) * 100}%`
+                        }]}
+                      />
+                    </View>
+                    <Text style={styles.progressText}>
+                      {comp.remaining_slots} slots remaining
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+            
+            {/* Inactive Overlay */}
+            {comp.is_close && (
+              <View style={styles.closedOverlay}>
+                <LinearGradient
+                  colors={['rgba(0,0,0,0.85)', 'rgba(0,0,0,0.95)']}
+                  style={styles.closedGradient}
+                >
+                  <LinearGradient
+                    colors={['#ef4444', '#dc2626']}
+                    style={styles.closedIconContainer}
+                  >
+                    <Icon name="lock-closed" size={24} color="#fff" />
+                  </LinearGradient>
+                  <Text style={styles.closedText}>Competition Closed</Text>
+                  <Text style={styles.closedSubtext}>Registration has ended</Text>
+                </LinearGradient>
+              </View>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  });
+
+  const renderCompetitions = ({ item: comp, index }) => {
     // Construct image URL properly
     let imageUrl = '';
     
@@ -64,113 +263,14 @@ const MyCompetitions = ({ navigation }) => {
     console.log('Banner Image:', comp?.banner_image);
     console.log('File URI:', comp?.file_uri);
 
-    return (
-      <TouchableOpacity
-        onPress={() => (!comp.is_close ? viewCompetition(comp) : null)}
-        style={styles.competitionContainer}
-        activeOpacity={comp.is_active ? 0.8 : 1}
-      >
-        <View style={styles.cardContainer}>
-          <LinearGradient
-            colors={comp.is_active 
-              ? ['rgba(255,255,255,0.95)', 'rgba(255,255,255,0.9)'] 
-              : ['rgba(255,255,255,0.7)', 'rgba(255,255,255,0.6)']
-            }
-            style={[styles.card, !comp.is_active && styles.inactiveCard]}
-          >
-            {/* Card Image */}
-            <View style={styles.cardImageContainer}>
-              <Image
-                source={{ uri: imageUrl || 'https://via.placeholder.com/400x200.png?text=Competition+Image' }}
-                style={[styles.cardImage, !comp.is_active && styles.inactiveImage]}
-                onError={() => console.log('Image failed to load:', imageUrl)}
-              />
-              <LinearGradient
-                colors={['transparent', 'rgba(0,0,0,0.7)']}
-                style={styles.imageOverlay}
-              >
-                <View style={styles.statusContainer}>
-                  <View style={styles.statusBadge}>
-                    <Icon 
-                      name={comp.is_active ? "play-circle" : comp.is_close ? "cancel" : "pause-circle"} 
-                      size={14} 
-                      color="#fff" 
-                    />
-                    <Text style={styles.statusText}>
-                      {comp.is_active ? "ACTIVE" : comp.is_close ? "CLOSED" : "INACTIVE"}
-                    </Text>
-                  </View>
-                </View>
-              </LinearGradient>
-            </View>
-            
-            {/* Card Content */}
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle} numberOfLines={2}>{comp.name}</Text>
-              
-              {/* Registration Details */}
-              <View style={styles.detailsSection}>
-                <View style={styles.detailRow}>
-                  <View style={styles.detailItem}>
-                    <Icon name="event-available" size={16} color="#2ecc71" />
-                    <Text style={styles.detailLabel}>Start:</Text>
-                    <Text style={styles.detailValue}>{comp.registration_open_date}</Text>
-                  </View>
-                </View>
-                
-                <View style={styles.detailRow}>
-                  <View style={styles.detailItem}>
-                    <Icon name="event-busy" size={16} color="#e74c3c" />
-                    <Text style={styles.detailLabel}>End:</Text>
-                    <Text style={styles.detailValue}>{comp.registration_close_date}</Text>
-                  </View>
-                </View>
-                
-                <View style={styles.participantInfo}>
-                  <View style={styles.participantItem}>
-                    <Icon name="people" size={16} color="#3498db" />
-                    <Text style={styles.participantText}>
-                      {comp.remaining_slots}/{comp.max_participants} slots
-                    </Text>
-                  </View>
-                  
-                  <View style={styles.progressBarContainer}>
-                    <View style={styles.progressBar}>
-                      <LinearGradient
-                        colors={['#B94EA0', '#764ba2']}
-                        style={[styles.progressFill, {
-                          width: `${((comp.max_participants - comp.remaining_slots) / comp.max_participants) * 100}%`
-                        }]}
-                      />
-                    </View>
-                  </View>
-                </View>
-              </View>
-            </View>
-            
-            {/* Inactive Overlay */}
-            {comp.is_close && (
-              <View style={styles.closedOverlay}>
-                <LinearGradient
-                  colors={['rgba(0,0,0,0.8)', 'rgba(0,0,0,0.9)']}
-                  style={styles.closedGradient}
-                >
-                  <Icon name="lock" size={32} color="#fff" />
-                  <Text style={styles.closedText}>Competition Closed</Text>
-                </LinearGradient>
-              </View>
-            )}
-          </LinearGradient>
-        </View>
-      </TouchableOpacity>
-    );
+    return <AnimatedCompetitionItem comp={comp} index={index} onPress={viewCompetition} imageUrl={imageUrl} />;
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <>
       <StatusBar barStyle="light-content" backgroundColor="#B94EA0" translucent={false} />
       
-      {/* Modern Gradient Header */}
+      {/* Enhanced Header with Gradient - Similar to ViewComp */}
       <LinearGradient
         colors={['#B94EA0', '#764ba2']}
         style={styles.header}
@@ -179,98 +279,168 @@ const MyCompetitions = ({ navigation }) => {
       >
         <View style={styles.headerContent}>
           <TouchableOpacity 
-            style={styles.backButton} 
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
+            onPress={() => navigation.goBack()} 
+            style={styles.backButton}
+            activeOpacity={0.8}
           >
             <View style={styles.backButtonCircle}>
               <Icon name="arrow-back" size={24} color="#B94EA0" />
             </View>
           </TouchableOpacity>
-          
-          <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle}>My Competitions</Text>
-            <Text style={styles.headerSubtitle}>Your registered events</Text>
-          </View>
-          
-          <View style={styles.headerRight}>
-            <Icon name="emoji-events" size={24} color="rgba(255,255,255,0.8)" />
-          </View>
+          <Text style={styles.title}>My Competitions</Text>
+          <View style={styles.headerSpacer} />
         </View>
       </LinearGradient>
 
+      <ScrollView 
+        style={styles.container}
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={fetchCompetitions}
+            colors={['#B94EA0', '#764ba2']}
+            tintColor="#B94EA0"
+            progressBackgroundColor="#ffffff"
+          />
+        }
+      >
+
+      {/* Statistics Cards */}
+      <Animated.View 
+        style={[
+          styles.statsContainer,
+          {
+            opacity: fadeAnim,
+            transform: [{ scale: scaleAnim }]
+          }
+        ]}
+      >
+        <LinearGradient
+          colors={['#667eea', '#764ba2']}
+          style={styles.statsCard}
+        >
+          <Icon name="trophy-outline" size={28} color="#fff" />
+          <View style={styles.statsContent}>
+            <Text style={styles.statsNumber}>{competitions.length}</Text>
+            <Text style={styles.statsLabel}>Total Contests</Text>
+          </View>
+        </LinearGradient>
+        
+        <LinearGradient
+          colors={['#f093fb', '#f5576c']}
+          style={styles.statsCard}
+        >
+          <Icon name="checkmark-circle-outline" size={28} color="#fff" />
+          <View style={styles.statsContent}>
+            <Text style={styles.statsNumber}>
+              {competitions.filter(comp => comp.is_active).length}
+            </Text>
+            <Text style={styles.statsLabel}>Active</Text>
+          </View>
+        </LinearGradient>
+      </Animated.View>
+
       {/* Content Container */}
-      <View style={styles.contentContainer}>
-        <FlatList
-          data={competitions}
-          renderItem={renderCompetitions}
-          keyExtractor={(item, index) => index.toString()}
-          contentContainerStyle={competitions.length ? styles.listContainer : styles.emptyListContainer}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <View style={styles.noCompetitionsContainer}>
-              <LinearGradient
-                colors={['rgba(185, 78, 160, 0.05)', 'rgba(118, 75, 162, 0.05)']}
-                style={styles.emptyStateCard}
-              >
-                <Icon name="inbox" size={80} color="#B94EA0" style={styles.emptyIcon} />
-                <Text style={styles.emptyTitle}>No Competitions Yet</Text>
-                <Text style={styles.emptyText}>
-                  You haven't joined any contests yet.{"\n"}Start participating and showcase your skills!
-                </Text>
-                <TouchableOpacity 
-                  style={styles.exploreButton}
-                  onPress={() => navigation.navigate('Home')}
-                  activeOpacity={0.8}
+      <Animated.View 
+        style={[
+          styles.contentContainer,
+          {
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }]
+          }
+        ]}
+      >
+        {competitions.length > 0 ? (
+          <FlatList
+            data={competitions}
+            renderItem={renderCompetitions}
+            keyExtractor={(item, index) => index.toString()}
+            contentContainerStyle={styles.listContainer}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={false}
+          />
+        ) : (
+          <View style={styles.noCompetitionsContainer}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.95)', 'rgba(248,249,250,0.95)']}
+              style={styles.emptyStateCard}
+            >
+              <View style={styles.emptyIconWrapper}>
+                <LinearGradient
+                  colors={['#B94EA0', '#764ba2']}
+                  style={styles.emptyIconContainer}
                 >
-                  <LinearGradient
-                    colors={['#B94EA0', '#764ba2']}
-                    style={styles.exploreGradient}
-                  >
-                    <Icon name="explore" size={20} color="#fff" />
-                    <Text style={styles.exploreText}>Explore Competitions</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </LinearGradient>
-            </View>
-          }
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={fetchCompetitions}
-              colors={['#B94EA0', '#764ba2']}
-              tintColor="#B94EA0"
-            />
-          }
-        />
-      </View>
+                  <Icon name="trophy-outline" size={50} color="#fff" />
+                </LinearGradient>
+              </View>
+              <Text style={styles.emptyTitle}>No Competitions Yet</Text>
+              <Text style={styles.emptyText}>
+                You haven't joined any contests yet.{"\n"}Start participating and showcase your skills!
+              </Text>
+              <TouchableOpacity 
+                style={styles.exploreButton}
+                onPress={() => navigation.navigate('Home')}
+                activeOpacity={0.8}
+              >
+                <LinearGradient
+                  colors={['#B94EA0', '#764ba2']}
+                  style={styles.exploreGradient}
+                >
+                  <Icon name="search" size={20} color="#fff" />
+                  <Text style={styles.exploreText}>Explore Competitions</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </LinearGradient>
+          </View>
+        )}
+      </Animated.View>
       
-      {/* Loading Modal */}
+      {/* Enhanced Loading Modal */}
       <Modal transparent={true} animationType="fade" visible={loading}>
         <View style={styles.loaderContainer}>
           <LinearGradient
-            colors={['rgba(185, 78, 160, 0.1)', 'rgba(118, 75, 162, 0.1)']}
+            colors={['rgba(255,255,255,0.95)', 'rgba(248,249,250,0.95)']}
             style={styles.loaderCard}
           >
-            <ActivityIndicator size="large" color='#B94EA0' />
+            <View style={styles.loaderIconContainer}>
+              <LinearGradient
+                colors={['#B94EA0', '#764ba2']}
+                style={styles.loaderIcon}
+              >
+                <ActivityIndicator size="large" color="#fff" />
+              </LinearGradient>
+            </View>
             <Text style={styles.loaderText}>Loading competitions...</Text>
+            <Text style={styles.loaderSubtext}>Please wait a moment</Text>
           </LinearGradient>
         </View>
       </Modal>
-    </SafeAreaView>
+      </ScrollView>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#B94EA0',
+    backgroundColor: '#f8f9fa',
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    paddingBottom: 30,
+    paddingTop: 20,
   },
   
-  // Modern Header Styles (from Profile.js pattern)
+  // Enhanced Header Styles (similar to ViewComp.js)
   header: {
-    paddingTop: 0,
-    paddingBottom: 0,
+    paddingBottom: 1,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
   headerContent: {
     flexDirection: 'row',
@@ -278,7 +448,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    minHeight: 60,
   },
   backButton: {
     width: 45,
@@ -294,14 +463,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
   },
-  headerTitleContainer: {
-    flex: 1,
-    alignItems: 'center',
-    marginHorizontal: 15,
-  },
-  headerTitle: {
-    fontSize: 20,
+  title: {
+    fontSize: 24,
     fontWeight: 'bold',
     color: '#fff',
     textAlign: 'center',
@@ -309,45 +478,67 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
-  headerSubtitle: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.8)',
-    textAlign: 'center',
-    marginTop: 2,
-  },
-  headerRight: {
+  headerSpacer: {
     width: 45,
-    height: 45,
-    justifyContent: 'center',
+  },
+  
+  // Statistics Cards (new feature)
+  statsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginHorizontal: 20,
+    marginBottom: 25,
+    gap: 15,
+  },
+  statsCard: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    padding: 15,
+    borderRadius: 15,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 5,
+    gap: 12,
+  },
+  statsContent: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  statsNumber: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  statsLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontWeight: '500',
+    marginTop: 2,
   },
   
   // Content Container
   contentContainer: {
     flex: 1,
     paddingHorizontal: 16,
-    paddingTop: 20,
-    backgroundColor: '#f8f9fa',
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
   },
   
   // List Styles
   listContainer: {
-    paddingBottom: 30,
-  },
-  emptyListContainer: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    paddingBottom: 20,
   },
   
-  // Modern Competition Card Design
+  // Modern Competition Card Design (enhanced)
   competitionContainer: {
-    marginBottom: 16,
-  },
-  cardContainer: {
+    marginBottom: 20,
     borderRadius: 20,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
     overflow: 'hidden',
   },
   card: {
@@ -355,13 +546,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   inactiveCard: {
-    opacity: 0.8,
+    opacity: 0.75,
   },
   
   // Card Image Section
   cardImageContainer: {
     position: 'relative',
-    height: 200,
+    height: 220,
   },
   cardImage: {
     width: '100%',
@@ -369,34 +560,38 @@ const styles = StyleSheet.create({
     resizeMode: 'cover',
   },
   inactiveImage: {
-    opacity: 0.7,
+    opacity: 0.6,
   },
   imageOverlay: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 80,
+    height: 100,
     justifyContent: 'flex-end',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 15,
   },
   statusContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     alignItems: 'flex-end',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 15,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
     gap: 6,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
   },
   statusText: {
-    fontSize: 11,
+    fontSize: 12,
     color: '#fff',
     fontWeight: 'bold',
     letterSpacing: 0.5,
@@ -404,71 +599,93 @@ const styles = StyleSheet.create({
   
   // Card Content
   cardContent: {
-    padding: 16,
+    padding: 20,
+    backgroundColor: '#fff',
   },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#2c3e50',
-    marginBottom: 16,
-    lineHeight: 22,
+    marginBottom: 20,
+    lineHeight: 26,
   },
   
-  // Details Section
+  // Details Section (enhanced)
   detailsSection: {
-    gap: 12,
+    gap: 16,
   },
   detailRow: {
-    marginBottom: 8,
+    marginBottom: 4,
   },
   detailItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
   },
-  detailLabel: {
-    fontSize: 13,
-    color: '#6B7280',
-    fontWeight: '600',
-    minWidth: 40,
+  iconContainer: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  detailValue: {
-    fontSize: 13,
-    color: '#374151',
-    fontWeight: '500',
+  detailTextContainer: {
     flex: 1,
   },
+  detailLabel: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  detailValue: {
+    fontSize: 14,
+    color: '#374151',
+    fontWeight: '500',
+  },
   
-  // Participant Info
-  participantInfo: {
+  // Participant Section (enhanced)
+  participantSection: {
     marginTop: 8,
   },
-  participantItem: {
+  participantHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
+    marginBottom: 12,
+    gap: 12,
   },
-  participantText: {
-    fontSize: 13,
-    color: '#3498db',
+  participantLabel: {
+    fontSize: 14,
+    color: '#374151',
     fontWeight: '600',
+    flex: 1,
+  },
+  participantCount: {
+    fontSize: 14,
+    color: '#3b82f6',
+    fontWeight: 'bold',
   },
   progressBarContainer: {
-    marginTop: 4,
+    gap: 8,
   },
   progressBar: {
-    height: 6,
-    backgroundColor: 'rgba(185, 78, 160, 0.2)',
-    borderRadius: 3,
+    height: 8,
+    backgroundColor: 'rgba(185, 78, 160, 0.15)',
+    borderRadius: 4,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 4,
+  },
+  progressText: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '500',
+    textAlign: 'center',
   },
   
-  // Closed Overlay
+  // Closed Overlay (enhanced)
   closedOverlay: {
     position: 'absolute',
     top: 0,
@@ -482,56 +699,90 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 12,
+    gap: 16,
+  },
+  closedIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   closedText: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#fff',
     textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  closedSubtext: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.9)',
+    textAlign: 'center',
   },
   
-  // Empty State
+  // Empty State (enhanced)
   noCompetitionsContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
+    paddingVertical: 60,
   },
   emptyStateCard: {
     padding: 40,
     borderRadius: 25,
     alignItems: 'center',
     width: '100%',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
   },
-  emptyIcon: {
-    opacity: 0.6,
+  emptyIconWrapper: {
     marginBottom: 24,
   },
+  emptyIconContainer: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   emptyTitle: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: 'bold',
     color: '#2c3e50',
-    marginBottom: 12,
+    marginBottom: 16,
     textAlign: 'center',
   },
   emptyText: {
     fontSize: 16,
     color: '#6B7280',
     textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: 30,
+    lineHeight: 24,
+    marginBottom: 32,
+    fontWeight: '500',
   },
   exploreButton: {
-    marginTop: 10,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
+    borderRadius: 25,
   },
   exploreGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingHorizontal: 28,
+    paddingVertical: 14,
     borderRadius: 25,
-    gap: 8,
+    gap: 10,
   },
   exploreText: {
     fontSize: 16,
@@ -539,23 +790,45 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   
-  // Loading Modal
+  // Enhanced Loading Modal
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    backgroundColor: 'rgba(248, 249, 250, 0.95)',
   },
   loaderCard: {
-    padding: 30,
-    borderRadius: 20,
+    padding: 40,
+    borderRadius: 25,
     alignItems: 'center',
     marginHorizontal: 40,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+  },
+  loaderIconContainer: {
+    marginBottom: 20,
+  },
+  loaderIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   loaderText: {
-    marginTop: 15,
-    fontSize: 16,
-    color: '#B94EA0',
+    fontSize: 18,
+    color: '#2c3e50',
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  loaderSubtext: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
     fontWeight: '500',
   },
 });

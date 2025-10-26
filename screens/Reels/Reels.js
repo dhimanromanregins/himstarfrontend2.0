@@ -559,7 +559,7 @@ const Reels = ({ route, navigation }) => {
 
   return (
     <>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <StatusBar barStyle="light-content" backgroundColor="#B94EA0" translucent={false} />
       
       {/* Modern Back Button */}
       <View style={styles.backButtonContainer}>
@@ -589,8 +589,17 @@ const Reels = ({ route, navigation }) => {
       />}
 
       {!reelsLoading && videos?.length === 0 &&
-      <View style={styles.noVideos}>
-        <Text style={styles.noVideosText}>No videos!</Text>
+      <View style={styles.noVideosContainer}>
+        <View style={styles.iconWrapper}>
+          <LinearGradient
+            colors={['#667eea', '#764ba2']}
+            style={styles.emptyIconGradient}>
+            <Icon name="videocam-outline" size={50} color="white" />
+          </LinearGradient>
+        </View>
+        <Text style={styles.noVideosText}>
+          No videos available for this competition. Be the first to share your experience!
+        </Text>
       </View>
       }
 
@@ -679,7 +688,7 @@ const Reels = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   backButtonContainer: {
     position: 'absolute',
-    top: 50,
+    top: 40,
     left: 20,
     zIndex: 20,
   },
@@ -808,14 +817,38 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
-  noVideos: {
-    alignItems: 'center',
+  noVideosContainer: {
+    flex: 1,
     justifyContent: 'center',
-    marginTop: 100,
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 40,
+    backgroundColor: '#f8f9fa',
+    marginTop: 50,
+  },
+  iconWrapper: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  emptyIconGradient: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
   noVideosText: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: 16,
+    color: '#7f8c8d',
+    textAlign: 'center',
+    fontWeight: '500',
+    lineHeight: 24,
   },
   commentModalOverlay: {
     flex: 1,

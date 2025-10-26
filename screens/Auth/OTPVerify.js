@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator, Modal, Animated, ToastAndroid } from 'react-native';
+import { View, Text, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator, Modal, Animated, ToastAndroid, useColorScheme } from 'react-native';
 import { verifyOtp, userRegistration } from '../../actions/ApiActions';
 
 
@@ -11,6 +11,19 @@ const OTPVerify = ({ route, navigation }) => {
   const [error, setError] = useState(false);
   const shakeAnimation = useRef(new Animated.Value(0)).current;
   const inputRefs = useRef([]);
+  const colorScheme = useColorScheme();
+  
+  // Define theme colors
+  const isDarkMode = colorScheme === 'dark';
+  const colors = {
+    background: isDarkMode ? '#121212' : '#f8f9fa',
+    text: isDarkMode ? '#FFFFFF' : '#000000',
+    description: isDarkMode ? '#B0B0B0' : '#979C93',
+    inputBackground: isDarkMode ? '#2A2A2A' : '#FFFFFF',
+    inputText: isDarkMode ? '#FFFFFF' : '#000000',
+    inputBorder: '#B94EA0',
+    loaderBackground: isDarkMode ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.7)',
+  };
 
   const handleOtpChange = (value, index) => {
     if (/^\d*$/.test(value)) {
@@ -94,21 +107,29 @@ const OTPVerify = ({ route, navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Text style={styles.otpText}>OTP</Text>
-      <Text style={styles.description}>A 6 digit code has been sent to your email</Text>
+      <Text style={[styles.description, { color: colors.description }]}>A 6 digit code has been sent to your email</Text>
       
       <Animated.View style={[styles.otpInputContainer, { transform: [{ translateX: shakeAnimation }] }]}>
         {otp.map((digit, index) => (
           <TextInput
             key={index}
-            style={[styles.otpBox, error && digit === '' && styles.errorBorder]}
+            style={[
+              styles.otpBox, 
+              { 
+                backgroundColor: colors.inputBackground,
+                color: colors.inputText,
+                borderColor: error && digit === '' ? 'red' : colors.inputBorder
+              }
+            ]}
             keyboardType="numeric"
             maxLength={1}
             value={digit}
             onChangeText={(value) => handleOtpChange(value, index)}
             onKeyPress={(e) => handleKeyPress(e, index)}
             ref={(ref) => inputRefs.current[index] = ref}
+            placeholderTextColor={isDarkMode ? '#666666' : '#999999'}
           />
         ))}
       </Animated.View>
@@ -119,13 +140,13 @@ const OTPVerify = ({ route, navigation }) => {
 
       <TouchableOpacity onPress={handleResendOtp}>
         <Text style={styles.linkText}>
-          <Text style={styles.linkBlackText}>Didn’t Receive Any code? </Text>
+          <Text style={[styles.linkBlackText, { color: colors.text }]}>Didn't Receive Any code? </Text>
           <Text style={styles.linkPrimaryText}>Resend</Text>
         </Text>
       </TouchableOpacity>
 
       <Modal transparent={true} animationType="fade" visible={verifyLoading || loading}>
-        <View style={styles.loaderContainer}>
+        <View style={[styles.loaderContainer, { backgroundColor: colors.loaderBackground }]}>
           <ActivityIndicator size="large" color={'#B94EA0'} />
           {!loading && <Text style={styles.loadingText}>Verifying...</Text>}
         </View>
@@ -140,7 +161,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
-    backgroundColor: '#f8f9fa',
   },
   otpText: {
     fontSize: 24,
@@ -152,7 +172,6 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 20,
-    color: '#979C93',
     marginBottom: 20,
     textAlign: 'center',
     fontWeight: 'bold',
@@ -171,10 +190,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 20,
     marginLeft: 7,
-    borderColor: '#B94EA0',
-  },
-  errorBorder: {
-    borderColor: 'red',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
   },
   resendText: {
     color: '#007bff',
@@ -205,7 +228,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   linkBlackText: {
-    color: '#000',
+    // Color will be set dynamically
   },
   linkPrimaryText: {
     color: '#B94EA0',
@@ -214,7 +237,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
   },
   loadingText: {
     marginTop: 10,

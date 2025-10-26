@@ -1,34 +1,184 @@
-import React, { useEffect, useState, useContext, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, ActivityIndicator, ToastAndroid, Dimensions, StatusBar } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import React, { useEffect, useState, useContext, useRef, useCallback } from 'react';
+import { 
+    View, 
+    Text, 
+    StyleSheet, 
+    TouchableOpacity, 
+    Modal, 
+    ActivityIndicator, 
+    ToastAndroid, 
+    Dimensions, 
+    StatusBar,
+    Animated,
+    Easing,
+    SafeAreaView
+} from 'react-native';
+import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import Video from 'react-native-video';
-import { mergeVideo, removeTempVideo, postCreate, saveTempParticipant } from '../../actions/ApiActions';
+import { removeTempVideo, postCreate, saveTempParticipant } from '../../actions/ApiActions';
 import { BASE_URL } from '../../actions/APIs';
 import { MainContext } from '../../others/MyContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 
 
 const VideoPreview = ({ route, navigation }) => {
-    const { uri, videoDimensions, musicUri, competition } = route.params;
+    const { uri, videoDimensions, competition } = route.params;
     const [tempVideoDimensions, setTempVideoDimensions] = useState({ width: '100%', height: 300 });
     const [loading, setLoading] = useState(true);
-    const [videoUri, setVideoUri] = useState(uri);
+    // Always prioritize temp_video path if available and not null, otherwise use passed uri
+    const initialVideoUri = (competition?.temp_video && competition.temp_video !== 'null' && competition.temp_video.trim() !== '') 
+        ? (competition.temp_video.startsWith('http') 
+            ? competition.temp_video 
+            : BASE_URL + competition.temp_video)
+        : uri;
+    const [videoUri, setVideoUri] = useState(initialVideoUri);
     const [isPlaying, setIsPlaying] = useState(true);
     const [videoError, setVideoError] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
+    const [isUploading, setIsUploading] = useState(false);
+    const [uploadStatus, setUploadStatus] = useState('');
     const { setHomeReload } = useContext(MainContext);
     const screenWidth = Dimensions.get('window').width;
     const videoRef = useRef(null);
+    const progressTimeoutRef = useRef(null);
+    const progressIntervalRef = useRef(null);
+
+    // Animation references
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const slideAnim = useRef(new Animated.Value(30)).current;
+    const scaleAnim = useRef(new Animated.Value(0.9)).current;
+    const buttonScaleAnim = useRef(new Animated.Value(1)).current;
+    const controlsOpacityAnim = useRef(new Animated.Value(1)).current;
+    const progressAnim = useRef(new Animated.Value(0)).current;
+
+    // Progress simulation for fallback when server doesn't send progress
+    const simulateProgress = (duration = 10000) => {
+        let progress = 0;
+        const increment = Math.random() * 5 + 2; // Random increment between 2-7%
+        
+        progressIntervalRef.current = setInterval(() => {
+            progress += increment;
+            if (progress >= 95) {
+                progress = 95; // Stop at 95% until real completion
+                if (progressIntervalRef.current) {
+                    clearInterval(progressIntervalRef.current);
+                    progressIntervalRef.current = null;
+                }
+                return;
+            }
+            
+            setUploadProgress(progress);
+            Animated.timing(progressAnim, {
+                toValue: progress,
+                duration: 200,
+                useNativeDriver: false,
+            }).start();
+        }, duration / 20); // Update 20 times during the duration
+    };
+
+    const stopProgressSimulation = () => {
+        if (progressIntervalRef.current) {
+            clearInterval(progressIntervalRef.current);
+            progressIntervalRef.current = null;
+        }
+        if (progressTimeoutRef.current) {
+            clearTimeout(progressTimeoutRef.current);
+            progressTimeoutRef.current = null;
+        }
+    };
+
+    // Cleanup on unmount
+    useEffect(() => {
+        return () => {
+            stopProgressSimulation();
+        };
+    }, []);
 
     // Debug logging
     useEffect(() => {
         console.log('🎬 VideoPreview initialized with:');
-        console.log('📹 Video URI:', uri);
+        console.log('📹 Passed URI:', uri);
+        console.log('🎯 Competition temp_video:', competition?.temp_video);
+        console.log('� Competition temp_video type:', typeof competition?.temp_video);
+        console.log('🎯 Is temp_video null?:', competition?.temp_video === null);
+        console.log('🎯 Is temp_video "null"?:', competition?.temp_video === 'null');
+        console.log('�🎬 Final Video URI:', videoUri);
         console.log('📐 Video Dimensions:', videoDimensions);
-        console.log('🎵 Music URI:', musicUri);
+
         console.log('🏆 Competition:', competition?.name || competition?.id);
+        
+        // Additional validation
+        if (videoUri && videoUri.includes('/null')) {
+            console.log('❌ WARNING: Video URI contains null - fallback needed');
+            console.log('🔄 Falling back to passed URI:', uri);
+            setVideoUri(uri);
+        }
     }, []);
+
+    // Animation effects
+    useEffect(() => {
+        Animated.parallel([
+            Animated.timing(fadeAnim, {
+                toValue: 1,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(slideAnim, {
+                toValue: 0,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(scaleAnim, {
+                toValue: 1,
+                duration: 800,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start();
+    }, []);
+
+    // Pause video when screen loses focus (e.g., navigating to Payment page)
+    useFocusEffect(
+        useCallback(() => {
+            console.log('🎯 VideoPreview screen focused - resuming video');
+            // Resume video when screen is focused (if it was playing before)
+            // We don't auto-resume here to avoid unexpected behavior
+            
+            return () => {
+                console.log('🚪 VideoPreview screen unfocused - pausing video');
+                // Pause video when leaving the screen to prevent background audio
+                setIsPlaying(false);
+            };
+        }, [])
+    );
+
+    const animateButton = (callback) => {
+        Animated.sequence([
+            Animated.timing(buttonScaleAnim, {
+                toValue: 0.95,
+                duration: 100,
+                useNativeDriver: true,
+            }),
+            Animated.timing(buttonScaleAnim, {
+                toValue: 1,
+                duration: 100,
+                useNativeDriver: true,
+            }),
+        ]).start(callback);
+    };
+
+    const toggleControlsVisibility = () => {
+        Animated.timing(controlsOpacityAnim, {
+            toValue: controlsOpacityAnim._value === 1 ? 0 : 1,
+            duration: 300,
+            useNativeDriver: true,
+        }).start();
+    };
 
     const adjustVideoDimensions = (data) => {
         console.log('📐 Adjusting video dimensions:', data.naturalSize);
@@ -56,58 +206,24 @@ const VideoPreview = ({ route, navigation }) => {
         setLoading(false);
     };
 
-    const mergeProcess = async()=>{
-        try{
-            console.log(videoDimensions, '**********Merging Video**********', videoUri, '|||', musicUri, '|||', competition.id);
-            const formData = new FormData();
-            formData.append('video', {
-                uri: videoUri,
-                type: 'video/mp4',
-                name: 'video.mp4',
-            });
-            formData.append('music', musicUri);
-            formData.append('competition_id', competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id);
-            const result = await mergeVideo(navigation, formData);
-            console.log('Results: ', result);
-            if (result[0] === 200){
-                // Fix URL construction to avoid double slashes
-                const mergedVideoPath = result[1].merged_video;
-                const videoURL = mergedVideoPath.includes('http') 
-                    ? mergedVideoPath 
-                    : BASE_URL + (mergedVideoPath.startsWith('/') ? mergedVideoPath : '/' + mergedVideoPath);
-                console.log('🔗 Constructed video URL:', videoURL);
-                setVideoUri(videoURL);
-            }
-            else{
-                ToastAndroid.show('Video processing failed, please try again!', ToastAndroid.SHORT);
-                navigation.goBack();
-            }
-        }
-        catch(error){
-            ToastAndroid.show('Video processing failed, please try again!', ToastAndroid.SHORT);
-            navigation.goBack();
-        }
-        finally{
-            setLoading(false);
-        }
-    };
+
 
     useEffect(() => {
-        console.log('VideoPrev Screen', videoUri);
+        console.log('VideoPrev Screen - Final video URI:', videoUri);
         console.log('🔄 Competition temp_video:', competition?.temp_video);
-        console.log('🎵 Music URI exists:', !!musicUri);
         
-        if (competition?.temp_video){
-            console.log('⚡ Using temp video - setting loading to false immediately');
+        // Check if temp_video exists and is not null/empty
+        const hasValidTempVideo = competition?.temp_video && 
+                                 competition.temp_video !== 'null' && 
+                                 competition.temp_video.trim() !== '';
+        
+        if (hasValidTempVideo){
+            console.log('⚡ Using existing temp_video - no processing needed');
             setLoading(false);
             return;
         }
-        if (musicUri) {
-            console.log('🎵 Music found - starting merge process');
-            mergeProcess();
-        }
         else {
-            console.log('🚀 No music - setting loading to false immediately');
+            console.log('🚀 No temp video - setting loading to false immediately');
             setLoading(false);
         }
     }, []);
@@ -125,9 +241,13 @@ const VideoPreview = ({ route, navigation }) => {
         try{
             if (!email || !name || !phone || !reg_id) {
                 ToastAndroid.show('Please update your profile before competetion register.', ToastAndroid.SHORT);
+                // Pause video before navigating
+                setIsPlaying(false);
                 navigation.navigate('Profile');
                 return;
             };
+            // Pause video before navigating to payment
+            setIsPlaying(false);
             navigation.navigate('Payment', { competition: competition, amount: String(competition.price), firstName: name, email: email, phone: phone, reg_id: String(reg_id) });
         }
         catch(err){
@@ -137,13 +257,18 @@ const VideoPreview = ({ route, navigation }) => {
     };
 
     const participantUpdate = async () => {
-        setLoading(true)
+        setLoading(true);
+        setUploadStatus('Finalizing registration...');
+        
         const formData = new FormData();
         formData.append('competition', competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id);
         const result = await postCreate(navigation, formData);
         if (result[0] === 200){
+            setUploadStatus('Registration complete!');
             ToastAndroid.show('Competition registration completed successfully.', ToastAndroid.SHORT);
             setHomeReload(true);
+            // Pause video before navigating
+            setIsPlaying(false);
             navigation.navigate('ViewComp', { compId: competition.id, compType: competition?.competition?.competition_type });
         }
         else{
@@ -162,47 +287,97 @@ const VideoPreview = ({ route, navigation }) => {
 
     const uploadVideo = async () => {
         setIsPlaying(false);
-
-        if (!musicUri){
-            setLoading(true);
-            const formData = new FormData();
-            formData.append('video', {
-                uri: videoUri,
-                type: 'video/mp4',
-                name: 'video.mp4',
-            });
-            formData.append('competition', competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id);
-            const result = await saveTempParticipant(navigation, formData);
-            console.log('Results: ', result);
-            if (result[0] === 200){
-                if (competition?.is_paid){
-                    await participantUpdate();
-                    return;
-                }
-                await compRegister();
+        setLoading(true);
+        setIsUploading(true);
+        setUploadProgress(0);
+        setUploadStatus('Uploading video...');
+        
+        // Check if temp_video exists and is not null/empty, otherwise use original uri
+        const hasValidTempVideo = competition?.temp_video && 
+                                 competition.temp_video !== 'null' && 
+                                 competition.temp_video.trim() !== '';
+        const uploadUri = hasValidTempVideo ? videoUri : uri;
+        
+        const formData = new FormData();
+        formData.append('video', {
+            uri: uploadUri,
+            type: 'video/mp4',
+            name: 'video.mp4',
+        });
+        formData.append('competition', competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id);
+        
+        // Start progress simulation as fallback
+        let hasReceivedProgress = false;
+        progressTimeoutRef.current = setTimeout(() => {
+            if (!hasReceivedProgress) {
+                console.log('📤 No progress received, starting simulation');
+                simulateProgress(10000); // 10 second simulation for upload
             }
-            else{
-                ToastAndroid.show('Something went wrong!, please try again!', ToastAndroid.SHORT);
-                navigation.goBack();
+        }, 2000); // Wait 2 seconds before starting simulation
+        
+        const result = await saveTempParticipant(navigation, formData, (progress) => {
+            hasReceivedProgress = true;
+            stopProgressSimulation(); // Stop simulation when real progress comes
+            console.log('📤 Video upload progress received:', progress + '%');
+            setUploadProgress(progress);
+            // Animate progress bar
+            Animated.timing(progressAnim, {
+                toValue: progress,
+                duration: 200,
+                useNativeDriver: false,
+            }).start();
+        });
+        
+        console.log('Results: ', result);
+        
+        // Stop any progress simulation
+        stopProgressSimulation();
+        
+        if (result[0] === 200){
+            // Ensure 100% is shown for at least 1 second
+            setUploadProgress(100);
+            Animated.timing(progressAnim, {
+                toValue: 100,
+                duration: 200,
+                useNativeDriver: false,
+            }).start();
+            setUploadStatus('Upload complete!');
+            
+            // Wait a moment before proceeding
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            if (competition?.is_paid){
+                await participantUpdate();
+                return;
             }
-            setLoading(false);
-            return;
-        };
-
-        if (competition?.competition_type === 'competition' && !competition.is_done){
             await compRegister();
-            return;
-        };
-
-        if (competition?.competition?.competition_type === 'tournament' && !competition.is_paid){
-            await compRegister();
-            return;
-        };
+        }
+        else{
+            stopProgressSimulation(); // Stop simulation on error
+            ToastAndroid.show('Something went wrong!, please try again!', ToastAndroid.SHORT);
+            // Pause video before navigating back on error
+            setIsPlaying(false);
+            navigation.goBack();
+        }
+        setLoading(false);
+        setIsUploading(false);
+        stopProgressSimulation(); // Ensure simulation is stopped
+        
+        // Reset progress after a delay
+        setTimeout(() => {
+            setUploadProgress(0);
+            progressAnim.setValue(0);
+        }, 500);
     };
 
     const backToVideoEdit = async()=>{
         setIsPlaying(false);
-        if (competition?.temp_video){
+        // Check if temp_video exists and is not null/empty
+        const hasValidTempVideo = competition?.temp_video && 
+                                 competition.temp_video !== 'null' && 
+                                 competition.temp_video.trim() !== '';
+                                 
+        if (hasValidTempVideo){
             setLoading(true);
             const result = await removeTempVideo(navigation, {competition_id: competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id});
             if (result[0] === 200){
@@ -221,6 +396,14 @@ const VideoPreview = ({ route, navigation }) => {
     const handleVideoError = (error) => {
         console.log('❌ Video load error:', error);
         console.log('🔗 Failed video URI:', videoUri);
+        
+        // If current videoUri failed and it's different from the passed uri, try the passed uri as fallback
+        if (videoUri !== uri && uri) {
+            console.log('🔄 Trying fallback URI:', uri);
+            setVideoUri(uri);
+            return; // Don't set error yet, let it try the fallback
+        }
+        
         setVideoError(true);
         setLoading(false);
         ToastAndroid.show('Video failed to load. Please try again.', ToastAndroid.SHORT);
@@ -235,8 +418,13 @@ const VideoPreview = ({ route, navigation }) => {
         setVideoError(false);
         
         // Always set loading to false when video loads successfully
-        if (competition?.temp_video) {
-            console.log('📱 Temp video - adjusting dimensions');
+        // Check if temp_video exists and is not null/empty
+        const hasValidTempVideo = competition?.temp_video && 
+                                 competition.temp_video !== 'null' && 
+                                 competition.temp_video.trim() !== '';
+                                 
+        if (hasValidTempVideo) {
+            console.log('📱 Valid temp video - adjusting dimensions');
             adjustVideoDimensions(data);
         } else {
             console.log('🎯 Regular video - stopping loading');
@@ -273,285 +461,671 @@ const VideoPreview = ({ route, navigation }) => {
     };
 
     return (
-        <>
-            <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar 
+                barStyle="light-content" 
+                backgroundColor="transparent" 
+                translucent 
+            />
             
-            {/* Modern Back Button */}
-            <View style={styles.backButtonContainer}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <LinearGradient
-                        colors={['rgba(0,0,0,0.6)', 'rgba(0,0,0,0.4)']}
-                        style={styles.backButtonGradient}>
-                        <Icon name="arrow-back" size={24} color="white" />
-                    </LinearGradient>
-                </TouchableOpacity>
-            </View>
+            <LinearGradient
+                colors={['#000', '#1a1a1a']}
+                style={styles.mainContainer}
+            >
+                <Animated.View 
+                    style={[
+                        styles.container,
+                        { 
+                            opacity: fadeAnim,
+                            transform: [{ translateY: slideAnim }, { scale: scaleAnim }]
+                        }
+                    ]}
+                >
+                    {/* Modern Header with Info */}
+                    <Animated.View style={[styles.modernHeader, { opacity: controlsOpacityAnim }]}>
+                        <TouchableOpacity 
+                            onPress={() => animateButton(() => {
+                                setIsPlaying(false);
+                                navigation.goBack();
+                            })} 
+                            style={styles.modernBackButton}
+                        >
+                            <Icon name="chevron-back" size={24} color="#fff" />
+                        </TouchableOpacity>
+                        
+                        <View style={styles.headerInfo}>
+                            <Text style={styles.headerTitle}>Preview Video</Text>
+                            <Text style={styles.headerSubtitle}>
+                                {competition?.name || competition?.competition?.name || 'Competition'}
+                            </Text>
+                        </View>
 
-            <View style={styles.container}>
-                <View style={[styles.videoContainer, videoDimensions]}>
-                    {videoUri && !videoError ? (
-                        <Video
-                            ref={videoRef}
-                            source={{ uri: videoUri }}
-                            style={videoDimensions || tempVideoDimensions}
-                            resizeMode="cover"
-                            paused={!isPlaying}
-                            muted={loading}
-                            onEnd={handleEnd}
-                            onLoad={handleVideoLoad}
-                            onError={handleVideoError}
-                            onLoadStart={handleVideoLoadStart}
-                            onProgress={handleVideoProgress}
-                            onReadyForDisplay={() => {
-                                console.log('🔴 Video ready for display - stopping loading');
-                                setLoading(false);
-                            }}
-                            controls={false}
-                            repeat={false}
-                            playInBackground={false}
-                            playWhenInactive={false}
-                            ignoreSilentSwitch="ignore"
-                        />
-                    ) : videoError ? (
-                        <View style={styles.errorContainer}>
-                            <Icon name="error" size={50} color="#ff6b6b" />
-                            <Text style={styles.errorText}>Video failed to load</Text>
-                            <Text style={styles.errorSubText}>URI: {videoUri?.substring(0, 50)}...</Text>
-                            <TouchableOpacity 
-                                style={styles.retryButton}
-                                onPress={() => {
-                                    setVideoError(false);
-                                    setLoading(true);
-                                }}
-                            >
-                                <Text style={styles.retryText}>Retry</Text>
-                            </TouchableOpacity>
+                        <TouchableOpacity 
+                            onPress={toggleControlsVisibility}
+                            style={styles.controlsToggle}
+                        >
+                            <Icon name="options-outline" size={24} color="#fff" />
+                        </TouchableOpacity>
+                    </Animated.View>
+
+                    {/* Video Container with Modern Design */}
+                    <TouchableOpacity 
+                        style={styles.videoTouchArea}
+                        onPress={toggleControlsVisibility}
+                        activeOpacity={1}
+                    >
+                        <View style={styles.modernVideoContainer}>
+                            {videoUri && !videoError ? (
+                                <>
+                                    <Video
+                                        ref={videoRef}
+                                        source={{ uri: videoUri }}
+                                        style={styles.videoPlayer}
+                                        resizeMode="contain"
+                                        paused={!isPlaying}
+                                        muted={loading}
+                                        onEnd={handleEnd}
+                                        onLoad={handleVideoLoad}
+                                        onError={handleVideoError}
+                                        onLoadStart={handleVideoLoadStart}
+                                        onProgress={handleVideoProgress}
+                                        onReadyForDisplay={() => {
+                                            console.log('🔴 Video ready for display - stopping loading');
+                                            setLoading(false);
+                                        }}
+                                        controls={false}
+                                        repeat={false}
+                                        playInBackground={false}
+                                        playWhenInactive={false}
+                                        ignoreSilentSwitch="ignore"
+                                    />
+                                    
+                                    {/* Video Overlay Gradient */}
+                                    <LinearGradient
+                                        colors={['transparent', 'rgba(0,0,0,0.3)', 'transparent']}
+                                        style={styles.videoOverlay}
+                                        pointerEvents="none"
+                                    />
+                                </>
+                            ) : videoError ? (
+                                <Animated.View style={[styles.errorContainer, { opacity: fadeAnim }]}>
+                                    <LinearGradient
+                                        colors={['#ff6b6b', '#ee5a24']}
+                                        style={styles.errorIconContainer}
+                                    >
+                                        <Icon name="alert-circle" size={40} color="#fff" />
+                                    </LinearGradient>
+                                    <Text style={styles.errorText}>Video failed to load</Text>
+                                    <Text style={styles.errorSubText}>
+                                        {videoUri?.substring(0, 50)}...
+                                    </Text>
+                                    <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                        <TouchableOpacity 
+                                            style={styles.modernRetryButton}
+                                            onPress={() => animateButton(() => {
+                                                setVideoError(false);
+                                                setLoading(true);
+                                            })}
+                                        >
+                                            <LinearGradient
+                                                colors={['#667eea', '#764ba2']}
+                                                style={styles.retryButtonGradient}
+                                            >
+                                                <Icon name="refresh" size={20} color="#fff" />
+                                                <Text style={styles.retryText}>Retry</Text>
+                                            </LinearGradient>
+                                        </TouchableOpacity>
+                                    </Animated.View>
+                                </Animated.View>
+                            ) : (
+                                <Animated.View style={[styles.loadingContainer, { opacity: fadeAnim }]}>
+                                    <LinearGradient
+                                        colors={['#667eea', '#764ba2']}
+                                        style={styles.loadingIconContainer}
+                                    >
+                                        <ActivityIndicator size="large" color="#fff" />
+                                    </LinearGradient>
+                                    <Text style={styles.loadingText}>Processing Video...</Text>
+                                    <Text style={styles.loadingSubText}>
+                                        {videoUri?.substring(0, 50)}...
+                                    </Text>
+                                    <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                        <TouchableOpacity 
+                                            style={styles.modernRetryButton}
+                                            onPress={() => animateButton(() => {
+                                                console.log('🔄 Manual retry - resetting states');
+                                                setLoading(false);
+                                                setVideoError(false);
+                                            })}
+                                        >
+                                            <LinearGradient
+                                                colors={['rgba(255,255,255,0.2)', 'rgba(255,255,255,0.1)']}
+                                                style={styles.retryButtonGradient}
+                                            >
+                                                <Icon name="play-skip-forward" size={20} color="#fff" />
+                                                <Text style={styles.retryText}>Skip Loading</Text>
+                                            </LinearGradient>
+                                        </TouchableOpacity>
+                                    </Animated.View>
+                                </Animated.View>
+                            )}
                         </View>
-                    ) : (
-                        <View style={styles.placeholderContainer}>
-                            <ActivityIndicator size="large" color="#B94EA0" />
-                            <Text style={styles.placeholderText}>Loading Video...</Text>
-                            <Text style={styles.placeholderSubText}>{videoUri?.substring(0, 50)}...</Text>
+                    </TouchableOpacity>
+
+                    {/* Modern Play/Pause Control */}
+                    {!loading && (
+                        <Animated.View 
+                            style={[
+                                styles.centerControls,
+                                { 
+                                    opacity: controlsOpacityAnim,
+                                    transform: [{ scale: buttonScaleAnim }]
+                                }
+                            ]}
+                        >
                             <TouchableOpacity 
-                                style={styles.retryButton}
-                                onPress={() => {
-                                    console.log('🔄 Manual retry - resetting states');
-                                    setLoading(false);
-                                    setVideoError(false);
-                                }}
+                                onPress={() => animateButton(togglePlayPause)}
+                                style={styles.modernPlayButton}
+                                activeOpacity={0.8}
                             >
-                                <Text style={styles.retryText}>Skip Loading</Text>
+                                <LinearGradient
+                                    colors={['rgba(255,255,255,0.25)', 'rgba(255,255,255,0.15)']}
+                                    style={styles.playButtonGradient}
+                                >
+                                    <Icon 
+                                        name={isPlaying ? 'pause' : 'play'} 
+                                        size={48} 
+                                        color="#fff" 
+                                        style={!isPlaying ? { marginLeft: 4 } : {}}
+                                    />
+                                </LinearGradient>
                             </TouchableOpacity>
-                        </View>
+                        </Animated.View>
                     )}
-                </View>
 
-                {!loading && <View style={styles.controls}>
-                    <TouchableOpacity 
-                        onPress={togglePlayPause}
-                        style={styles.playPauseButton}
-                        activeOpacity={0.7}>
+                    {/* Modern Navigation Bar */}
+                    <Animated.View 
+                        style={[
+                            styles.modernNavigationBar,
+                            { 
+                                opacity: controlsOpacityAnim,
+                                transform: [{ translateY: Animated.multiply(controlsOpacityAnim, -10) }]
+                            }
+                        ]}
+                    >
                         <LinearGradient
-                            colors={['rgba(255,255,255,0.25)', 'rgba(255,255,255,0.15)']}
-                            style={styles.playButtonGradient}>
-                            <Icon name={isPlaying ? 'pause' : 'play-arrow'} size={50} color="white" />
-                        </LinearGradient>
-                    </TouchableOpacity>
-                </View>}
+                            colors={['rgba(0,0,0,0.8)', 'rgba(0,0,0,0.6)']}
+                            style={styles.navigationGradient}
+                        >
+                            <View style={styles.navigationContent}>
+                                {/* Competition Info */}
+                                <View style={styles.competitionInfo}>
+                                    <Icon name="trophy" size={20} color="#ffd700" />
+                                    <Text style={styles.competitionName} numberOfLines={1}>
+                                        {competition?.name || competition?.competition?.name || 'Competition'}
+                                    </Text>
+                                </View>
 
-                <View style={styles.navigationButtons}>
-                    <TouchableOpacity 
-                        style={[styles.backToVideoEdit, {width: !competition?.temp_video ? 80 : 150}]} 
-                        onPress={backToVideoEdit}
-                        activeOpacity={0.7}>
-                        <LinearGradient
-                            colors={['rgba(128,128,128,0.9)', 'rgba(96,96,96,0.9)']}
-                            style={styles.buttonGradient}>
-                            <Text style={styles.backToVideoEditText}>{!competition?.temp_video ? 'Back' : 'Change Video'}</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                        style={styles.uploadVideo} 
-                        onPress={uploadVideo}
-                        activeOpacity={0.7}>
-                        <LinearGradient
-                            colors={['#B94EA0', '#9A3F8A']}
-                            style={styles.buttonGradient}>
-                            <Text style={styles.uploadVideoText}>Done</Text>
-                        </LinearGradient>
-                    </TouchableOpacity>
-                </View>
+                                {/* Action Buttons */}
+                                <View style={styles.actionButtons}>
+                                    <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                        <TouchableOpacity 
+                                            style={styles.modernActionButton}
+                                            onPress={() => animateButton(backToVideoEdit)}
+                                        >
+                                            <LinearGradient
+                                                colors={['rgba(128,128,128,0.9)', 'rgba(96,96,96,0.9)']}
+                                                style={styles.actionButtonGradient}
+                                            >
+                                                <Icon name="chevron-back" size={20} color="#fff" />
+                                                <Text style={styles.actionButtonText}>
+                                                    {!competition?.temp_video ? 'Back' : 'Change'}
+                                                </Text>
+                                            </LinearGradient>
+                                        </TouchableOpacity>
+                                    </Animated.View>
 
-                <Modal transparent={true} animationType="fade" visible={loading}>
-                    <View style={styles.loaderContainer}>
-                        <ActivityIndicator size="large" color='#B94EA0' />
-                    </View>
-                </Modal>
-            </View>
-        </>
+                                    <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+                                        <TouchableOpacity 
+                                            style={styles.modernActionButton}
+                                            onPress={() => animateButton(uploadVideo)}
+                                        >
+                                            <LinearGradient
+                                                colors={['#ff6b6b', '#ee5a24']}
+                                                style={styles.actionButtonGradient}
+                                            >
+                                                <Icon name="checkmark" size={20} color="#fff" />
+                                                <Text style={styles.actionButtonText}>Done</Text>
+                                            </LinearGradient>
+                                        </TouchableOpacity>
+                                    </Animated.View>
+                                </View>
+                            </View>
+                        </LinearGradient>
+                    </Animated.View>
+
+                    {/* Modern Loading Modal with Progress */}
+                    <Modal transparent={true} animationType="fade" visible={loading || isUploading}>
+                        <View style={styles.modernLoaderContainer}>
+                            <LinearGradient
+                                colors={['rgba(102, 126, 234, 0.95)', 'rgba(118, 75, 162, 0.95)']}
+                                style={styles.modernLoaderCard}
+                            >
+                                {isUploading ? (
+                                    <>
+                                        {/* Upload Progress Circle */}
+                                        <View style={styles.progressContainer}>
+                                            <View style={styles.progressCircle}>
+                                                <Text style={styles.progressText}>{uploadProgress}%</Text>
+                                            </View>
+                                        </View>
+                                        
+                                        {/* Progress Bar */}
+                                        <View style={styles.progressBarContainer}>
+                                            <View style={styles.progressBarBackground}>
+                                                <Animated.View 
+                                                    style={[
+                                                        styles.progressBarFill,
+                                                        { 
+                                                            width: progressAnim.interpolate({
+                                                                inputRange: [0, 100],
+                                                                outputRange: ['0%', '100%'],
+                                                                extrapolate: 'clamp',
+                                                            })
+                                                        }
+                                                    ]} 
+                                                />
+                                            </View>
+                                        </View>
+                                        
+                                        <Text style={styles.modernLoaderText}>
+                                            {uploadStatus || 'Uploading...'}
+                                        </Text>
+                                        <Text style={styles.modernLoaderSubtext}>
+                                            {uploadProgress < 100 ? 'Please don\'t close the app' : 'Almost done!'}
+                                        </Text>
+                                    </>
+                                ) : (
+                                    <>
+                                        <ActivityIndicator size="large" color='#fff' />
+                                        <Text style={styles.modernLoaderText}>
+                                            {'Processing Video...'}
+                                        </Text>
+                                        <Text style={styles.modernLoaderSubtext}>Please wait a moment</Text>
+                                    </>
+                                )}
+                            </LinearGradient>
+                        </View>
+                    </Modal>
+                </Animated.View>
+            </LinearGradient>
+        </SafeAreaView>
     )
 };
 
 const styles = StyleSheet.create({
-    backButtonContainer: {
-        position: 'absolute',
-        top: 50,
-        left: 20,
-        zIndex: 20,
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#000',
     },
-    backButton: {
-        borderRadius: 25,
+    mainContainer: {
+        flex: 1,
     },
-    backButtonGradient: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
+    container: {
+        flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.2)',
+    },
+
+    // Modern Header Styles
+    modernHeader: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 15,
+        paddingTop: 50,
+        zIndex: 10,
+        backgroundColor: 'rgba(0,0,0,0.3)',
+    },
+    modernBackButton: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
-        shadowRadius: 5,
-        elevation: 5,
+        shadowRadius: 8,
+        elevation: 8,
     },
-    container: { 
-        flex: 1, 
-        justifyContent: 'center', 
-        alignItems: 'center', 
-        backgroundColor: '#000' 
+    headerInfo: {
+        flex: 1,
+        marginLeft: 15,
     },
-    videoContainer: { 
-        width: '100%', 
-        justifyContent: 'center', 
-        alignItems: 'center', 
-        backgroundColor: '#333' 
+    headerTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#fff',
+        marginBottom: 2,
     },
+    headerSubtitle: {
+        fontSize: 14,
+        color: 'rgba(255, 255, 255, 0.7)',
+    },
+    controlsToggle: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+
+    // Video Container Styles
+    videoTouchArea: {
+        flex: 1,
+        width: '100%',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 0,
+        paddingVertical: 0,
+    },
+    modernVideoContainer: {
+        width: '100%',
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#1a1a1a',
+        position: 'relative',
+        margin: 0,
+        padding: 0,
+    },
+    videoPlayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'transparent',
+    },
+    videoOverlay: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        pointerEvents: 'none',
+    },
+
+    // Error Container Styles
     errorContainer: {
         justifyContent: 'center',
         alignItems: 'center',
-        padding: 20,
+        padding: 30,
         minHeight: 300,
     },
-    errorText: {
-        color: '#ff6b6b',
-        fontSize: 18,
-        marginTop: 10,
-        textAlign: 'center',
-    },
-    errorSubText: {
-        color: '#999',
-        fontSize: 12,
-        marginTop: 5,
-        textAlign: 'center',
-    },
-    retryButton: {
-        backgroundColor: '#B94EA0',
-        padding: 10,
-        borderRadius: 5,
-        marginTop: 15,
-    },
-    retryText: {
-        color: 'white',
-        fontWeight: 'bold',
-    },
-    placeholderContainer: {
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
-        minHeight: 300,
-    },
-    placeholderText: {
-        color: 'white',
-        fontSize: 16,
-        marginTop: 10,
-    },
-    placeholderSubText: {
-        color: '#999',
-        fontSize: 12,
-        marginTop: 5,
-        textAlign: 'center',
-    },
-    controls: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        position: 'absolute',
-        bottom: 100,
-    },
-    playPauseButton: {
-        alignItems: 'center',
-    },
-    playButtonGradient: {
+    errorIconContainer: {
         width: 80,
         height: 80,
         borderRadius: 40,
         justifyContent: 'center',
         alignItems: 'center',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.3)',
+        marginBottom: 20,
+        shadowColor: '#ff6b6b',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    errorText: {
+        color: '#fff',
+        fontSize: 20,
+        fontWeight: '600',
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    errorSubText: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontSize: 14,
+        marginBottom: 25,
+        textAlign: 'center',
+        paddingHorizontal: 20,
+    },
+
+    // Loading Container Styles
+    loadingContainer: {
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 30,
+        minHeight: 300,
+    },
+    loadingIconContainer: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 20,
+        shadowColor: '#667eea',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 12,
+        elevation: 8,
+    },
+    loadingText: {
+        color: '#fff',
+        fontSize: 20,
+        fontWeight: '600',
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    loadingSubText: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontSize: 14,
+        marginBottom: 25,
+        textAlign: 'center',
+        paddingHorizontal: 20,
+    },
+
+    // Modern Retry Button
+    modernRetryButton: {
+        borderRadius: 25,
+        overflow: 'hidden',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 8,
+        shadowRadius: 8,
+        elevation: 6,
     },
-    navigationButtons: {
+    retryButtonGradient: {
         flexDirection: 'row',
-        justifyContent: 'center',
-        gap: 50,
-        width: '80%',
-        position: 'absolute',
-        bottom: 30,
-    },
-    backToVideoEdit: {
-        borderRadius: 10,
-        alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.3,
-        shadowRadius: 5,
-        elevation: 3,
-    },
-    buttonGradient: {
         paddingVertical: 12,
-        paddingHorizontal: 20,
-        borderRadius: 10,
+        paddingHorizontal: 24,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    retryText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '600',
+        marginLeft: 8,
+    },
+
+    // Center Play Button
+    centerControls: {
+        position: 'absolute',
         justifyContent: 'center',
         alignItems: 'center',
-        minWidth: 80,
     },
-    backToVideoEditText: {
-        fontSize: 18,
-        color: 'white',
-        fontWeight: '600',
-        textShadowColor: 'rgba(0, 0, 0, 0.3)',
-        textShadowOffset: { width: 0, height: 1 },
-        textShadowRadius: 2,
+    modernPlayButton: {
+        borderRadius: 50,
+        overflow: 'hidden',
     },
-    uploadVideo: {
-        borderRadius: 10,
+    playButtonGradient: {
+        width: 100,
+        height: 100,
+        borderRadius: 50,
+        justifyContent: 'center',
         alignItems: 'center',
+        borderWidth: 2,
+        borderColor: 'rgba(255,255,255,0.3)',
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.3,
-        shadowRadius: 5,
-        elevation: 3,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.4,
+        shadowRadius: 16,
+        elevation: 10,
     },
-    uploadVideoText: {
-        fontSize: 18,
-        color: 'white',
+
+    // Modern Navigation Bar
+    modernNavigationBar: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        paddingBottom: 30,
+    },
+    navigationGradient: {
+        paddingHorizontal: 20,
+        paddingVertical: 20,
+    },
+    navigationContent: {
+        flexDirection: 'column',
+        gap: 20,
+    },
+    competitionInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 10,
+    },
+    competitionName: {
+        color: '#fff',
+        fontSize: 16,
         fontWeight: '600',
-        textShadowColor: 'rgba(0, 0, 0, 0.3)',
-        textShadowOffset: { width: 0, height: 1 },
-        textShadowRadius: 2,
+        marginLeft: 8,
+        flex: 1,
+        textAlign: 'center',
     },
-    loaderContainer: {
+
+    // Action Buttons
+    actionButtons: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        gap: 20,
+    },
+    modernActionButton: {
+        flex: 1,
+        borderRadius: 25,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 6,
+    },
+    actionButtonGradient: {
+        flexDirection: 'row',
+        paddingVertical: 16,
+        paddingHorizontal: 24,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    actionButtonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '700',
+        marginLeft: 8,
+        textAlign: 'center',
+    },
+
+    // Modern Loading Modal
+    modernLoaderContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+        backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    },
+    modernLoaderCard: {
+        paddingHorizontal: 40,
+        paddingVertical: 30,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginHorizontal: 40,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.3,
+        shadowRadius: 16,
+        elevation: 12,
+        minWidth: 280,
+    },
+    modernLoaderText: {
+        color: '#fff',
+        fontSize: 18,
+        fontWeight: '700',
+        marginTop: 20,
+        textAlign: 'center',
+    },
+    modernLoaderSubtext: {
+        color: 'rgba(255, 255, 255, 0.8)',
+        fontSize: 14,
+        marginTop: 8,
+        textAlign: 'center',
+    },
+
+    // Upload Progress Styles
+    progressContainer: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 20,
+    },
+    progressCircle: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        borderWidth: 4,
+        borderColor: 'rgba(255, 255, 255, 0.3)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        shadowColor: '#4CAF50',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 8,
+    },
+    progressText: {
+        color: '#fff',
+        fontSize: 18,
+        fontWeight: '700',
+    },
+    progressBarContainer: {
+        width: '100%',
+        marginBottom: 10,
+    },
+    progressBarBackground: {
+        height: 8,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        borderRadius: 4,
+        overflow: 'hidden',
+    },
+    progressBarFill: {
+        height: '100%',
+        backgroundColor: '#4CAF50',
+        borderRadius: 4,
+        shadowColor: '#4CAF50',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.5,
+        shadowRadius: 4,
+        elevation: 4,
     },
 });
 

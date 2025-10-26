@@ -58,9 +58,9 @@ const getImageUrl = (profile_image) => {
 };
 
 const {width} = Dimensions.get('window'); // Get screen width
-const padding = 10;
-const sliderWidth = width - padding * 2; // Adjusting for padding
-const itemWidth = sliderWidth - padding;
+const padding = 20; // Increased padding for better centering
+const sliderWidth = width; // Use full screen width
+const itemWidth = width - padding * 2; // Subtract padding from both sides
 
 const Home = ({navigation}) => {
   const [backPressedOnce, setBackPressedOnce] = useState(false);
@@ -197,11 +197,11 @@ const Home = ({navigation}) => {
       
       if (result[0] === 200) {
         const profileData = result[1];
-        console.log('✅ Profile API success:', profileData);
+
         
         // Extract profile information
         const {
-          profile_picture,
+          profile_image,
           first_name,
           last_name,
           username,
@@ -209,10 +209,10 @@ const Home = ({navigation}) => {
         } = profileData;
         
         // Update AsyncStorage with fresh data
-        if (profile_picture) {
-          await AsyncStorage.setItem('AuthImage', profile_picture);
-          setProfileImage(profile_picture);
-          console.log('📸 Updated profile image from API:', profile_picture);
+        if (profile_image) {
+          await AsyncStorage.setItem('AuthImage', profile_image);
+          setProfileImage(profile_image);
+          console.log('📸 Updated profile image from API:', profile_image);
         }
         
         if (first_name || last_name || username) {
@@ -222,7 +222,7 @@ const Home = ({navigation}) => {
           console.log('👤 Updated user name from API:', fullName);
         }
         
-        console.log('📸 Final profile image URL:', getImageUrl(profile_picture));
+        console.log('📸 Final profile image URL:', getImageUrl(profile_image));
         return true;
       } else {
         console.log('❌ Profile API failed:', result[0], result[1]);
@@ -514,9 +514,7 @@ const Home = ({navigation}) => {
 
     setCacheLoading('tournaments', true);
     const result = await getTournaments(navigation, categoryId);
-    console.log(result[0], '000000000000')
     if (result[0] === 200) {
-      console.log(result[1], '000000000000000000000000000000000000000')
       const tournamentsData = result[1] || [];
       setTournaments(tournamentsData);
       updateCache('tournaments', tournamentsData, categoryId);
@@ -702,6 +700,7 @@ const Home = ({navigation}) => {
     const [isPlaying, setIsPlaying] = useState(false);
     const [imageLoadError, setImageLoadError] = useState(false);
     const [videoLoadError, setVideoLoadError] = useState(false);
+    const [manualControl, setManualControl] = useState(false); // Track manual control
     const scaleAnim = useRef(new Animated.Value(1)).current;
     
     // Only play if it's the active slide, screen is focused, and item should play
@@ -714,23 +713,32 @@ const Home = ({navigation}) => {
         useNativeDriver: true,
       }).start();
       
-      // Only auto-play if conditions are met
-      if (shouldPlay && isVideoBanner()) {
+      // Only auto-play if conditions are met and not manually controlled
+      if (shouldPlay && isVideoBanner() && !manualControl) {
         setIsPlaying(true);
         console.log('▶️ Starting video playback for slide', index);
-      } else {
+      } else if (!shouldPlay || !isVideoBanner()) {
         setIsPlaying(false);
         console.log('⏸️ Pausing video for slide', index);
       }
-    }, [play, activeIndex, isScreenFocused, index]);
+    }, [play, activeIndex, isScreenFocused, index, manualControl]);
     
     // Pause video when component unmounts
     useEffect(() => {
       return () => {
         console.log('🗑️ BannerItem unmounting, pausing video', index);
         setIsPlaying(false);
+        setManualControl(false);
       };
     }, []);
+
+    // Reset manual control when slide becomes inactive
+    useEffect(() => {
+      if (index !== activeIndex) {
+        setManualControl(false);
+        console.log('🔄 Resetting manual control for slide', index);
+      }
+    }, [activeIndex, index]);
 
     // Check if this is a video banner
     const isVideoBanner = () => {
@@ -801,7 +809,6 @@ const Home = ({navigation}) => {
     };
 
     const handleImageLoad = () => {
-      console.log('✅ Banner image loaded successfully:', getImageUrl());
       setImageLoadError(false);
     };
 
@@ -831,7 +838,7 @@ const Home = ({navigation}) => {
                 resizeMode="cover"
                 muted={isMuted}
                 repeat={true}
-                paused={false}
+                paused={!isPlaying} // Use isPlaying state to control playback
                 onLoad={(data) => {
                   handleVideoLoad();
                   if (onVideoDuration && data.duration && index === activeIndex) {
@@ -849,7 +856,6 @@ const Home = ({navigation}) => {
                 disableFocus={true}
                 automaticallyWaitsToMinimizeStalling={false}
                 onLoadStart={() => {
-                  console.log('🎬 Video load started:', getVideoUrl().substring(0, 50) + '...', 'for slide', index);
                   if (onVideoStart && index === activeIndex) {
                     onVideoStart();
                   }
@@ -858,18 +864,21 @@ const Home = ({navigation}) => {
                   if (onVideoProgress && index === activeIndex) {
                     onVideoProgress(data.currentTime);
                   }
-                  // Reduce progress logging frequency
-                  if (data.currentTime % 2 < 0.1) { // Log every ~2 seconds
+                  // Only log progress every 5 seconds and avoid logging at 0s repeatedly
+                  if (data.currentTime > 0 && data.currentTime % 5 < 0.1) {
                     console.log('📊 Video progress:', Math.floor(data.currentTime) + 's', 'slide', index);
                   }
                 }}
                 onEnd={() => {
                   console.log('🏁 Video ended for slide', index);
+                  // Reset manual control when video ends
+                  setManualControl(false);
+                  if (shouldPlay) {
+                    setIsPlaying(true); // Restart if should be playing
+                  }
                 }}
                 onBuffer={(data) => {
-                  if (data.isBuffering) {
-                    console.log('⏳ Video buffering for slide', index);
-                  }
+                  // Video buffering state
                 }}
               />
             ) : (
@@ -903,6 +912,7 @@ const Home = ({navigation}) => {
                 onPress={() => {
                   const newPlayState = !isPlaying;
                   setIsPlaying(newPlayState);
+                  setManualControl(true); // Mark as manually controlled
                   console.log(newPlayState ? '▶️ Manual play' : '⏸️ Manual pause', 'for slide', index);
                 }}
                 activeOpacity={0.7}>
@@ -1008,7 +1018,6 @@ const Home = ({navigation}) => {
         imageUrl = competition.file_uri.startsWith('http') ? competition.file_uri : BASE_URL + competition.file_uri;
       }
       
-      console.log('Competition image URL:', imageUrl);
       return imageUrl;
     };
 
@@ -1026,10 +1035,9 @@ const Home = ({navigation}) => {
             style={styles.upcomingCompetitionImage}
             onError={(error) => {
               console.log('Competition image load error:', error.nativeEvent.error);
-              console.log('Failed competition image URL:', getCompetitionImageUrl());
             }}
             onLoad={() => {
-              console.log('Competition image loaded successfully:', getCompetitionImageUrl());
+              // Competition image loaded successfully
             }}
             defaultSource={require('./../../assets/images/logo.png')}
           />
@@ -1345,8 +1353,9 @@ const Home = ({navigation}) => {
               renderItem={renderBannerItem}
               sliderWidth={sliderWidth}
               itemWidth={itemWidth}
-              layoutCardOffset={9}
+              layoutCardOffset={0} // Remove card offset for better centering
               contentContainerCustomStyle={styles.carouselContent}
+              activeSlideAlignment="center" // Ensure active slide is centered
               onSnapToItem={index => {
                 setActiveSlide(index);
                 
@@ -1456,7 +1465,6 @@ const Home = ({navigation}) => {
                   imageUrl = comp.file_uri.startsWith('http') ? comp.file_uri : BASE_URL + comp.file_uri;
                 }
                 
-                console.log('Tournament image URL:', imageUrl);
                 return imageUrl;
               };
 
@@ -1473,10 +1481,9 @@ const Home = ({navigation}) => {
                       style={styles.tournamentImage}
                       onError={(error) => {
                         console.log('Tournament image load error:', error.nativeEvent.error);
-                        console.log('Failed tournament image URL:', getTournamentImageUrl());
                       }}
                       onLoad={() => {
-                        console.log('Tournament image loaded successfully:', getTournamentImageUrl());
+                        // Tournament image loaded successfully
                       }}
                       defaultSource={require('./../../assets/images/logo.png')}
                     />
@@ -1845,12 +1852,15 @@ const styles = StyleSheet.create({
   // Enhanced Banner Styles
   bannerWrapper: {
     marginVertical: 8,
+    alignItems: 'center', // Center the carousel
   },
   carouselContent: {
     paddingVertical: 10,
+    alignItems: 'center', // Center carousel items
   },
   banner: {
-    marginHorizontal: 10,
+    width: '100%',
+    marginHorizontal: 0, // Remove horizontal margin to allow proper centering
     borderRadius: 15,
     overflow: 'hidden',
     elevation: 8,
@@ -1858,6 +1868,7 @@ const styles = StyleSheet.create({
     shadowOffset: {width: 0, height: 4},
     shadowOpacity: 0.3,
     shadowRadius: 8,
+    backgroundColor: '#000',
   },
   bannerImageContainer: {
     position: 'relative',
@@ -1882,8 +1893,17 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 200,
     borderRadius: 15,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   bannerVideo: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     width: '100%',
     height: '100%',
     borderRadius: 15,
@@ -1913,16 +1933,23 @@ const styles = StyleSheet.create({
     right: 15,
     flexDirection: 'row',
     alignItems: 'center',
+    zIndex: 10, // Ensure buttons are above video
   },
   videoControlButton: {
-    backgroundColor: 'rgba(0, 0, 0, 0.8)',
-    padding: 10,
-    borderRadius: 20,
-    elevation: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    padding: 12,
+    borderRadius: 25,
+    elevation: 8,
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.5,
+    shadowRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    minWidth: 44, // Ensure minimum touch target size
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   videoIndicator: {
     position: 'absolute',

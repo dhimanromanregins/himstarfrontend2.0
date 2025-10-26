@@ -1,4 +1,4 @@
-import React, {useCallback, useState, useEffect, useLayoutEffect} from 'react';
+import React, {useCallback, useState, useEffect, useLayoutEffect, useMemo} from 'react';
 import {
   View,
   Text,
@@ -37,8 +37,10 @@ const ViewComp = ({route, navigation}) => {
   const [countdown, setCountdown] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
 
-  // Helper function to construct proper banner image URL
-  const getBannerImageUrl = () => {
+  // Helper function to construct proper banner image URL - Memoized to prevent re-renders
+  const bannerImageUrl = useMemo(() => {
+    if (!competition) return '';
+    
     let imageUrl = '';
     let comp = competition;
     
@@ -61,9 +63,13 @@ const ViewComp = ({route, navigation}) => {
       imageUrl = comp.image.startsWith('http') ? comp.image : BASE_URL + comp.image;
     }
     
-    console.log('Banner image URL constructed:', imageUrl, 'for competition:', comp?.name);
+    // Only log once when competition data changes
+    if (imageUrl && comp?.name) {
+      console.log('Banner image URL constructed:', imageUrl, 'for competition:', comp?.name);
+    }
+    
     return imageUrl;
-  };
+  }, [competition]);
 
   const fetchCompetition = async () => {
     const result = await fetchSpecificCompetition(navigation, compId, compType);
@@ -154,6 +160,32 @@ const ViewComp = ({route, navigation}) => {
     }
   }, [competition]);
 
+  // Debug useEffect to log date comparisons
+  useEffect(() => {
+    if (competition) {
+      const currentDate = new Date();
+      console.log('=== Date Comparison Debug ===');
+      console.log('Current Date/Time:', currentDate.toISOString());
+      console.log('Competition Start Date:', competition.start_date);
+      console.log('Competition End Date:', competition.end_date);
+      
+      const regOpenDate = competition?.competition_type === 'competition' 
+        ? competition?.registration_open_date 
+        : competition?.competition?.registration_open_date;
+      const regCloseDate = competition?.competition_type === 'competition'
+        ? competition?.registration_close_date
+        : competition?.competition?.registration_close_date;
+        
+      console.log('Registration Open Date:', regOpenDate);
+      console.log('Registration Close Date:', regCloseDate);
+      console.log('Registration Open Flag:', competition?.reg_open);
+      console.log('Has Competition Started:', hasCompetitionStarted());
+      console.log('Is Registration Open:', isRegistrationOpen());
+      console.log('Should Show Leaderboard:', shouldShowLeaderboard());
+      console.log('Should Show Enroll Button:', shouldShowEnrollButton());
+    }
+  }, [competition]);
+
   const viewCompReels = () => {
     if (competition.competition_type === 'tournament') {
       navigation.navigate('Reels', {value: 'TOUR-' + competition.id});
@@ -212,10 +244,18 @@ const ViewComp = ({route, navigation}) => {
   };
 
   const navigateVideoPreview = async () => {
+    // Check if temp_video is valid, otherwise provide a fallback
+    const tempVideoUri = (competition?.temp_video && 
+                         competition.temp_video !== 'null' && 
+                         competition.temp_video.trim() !== '') 
+      ? BASE_URL + competition.temp_video 
+      : null; // Let VideoPreview handle the fallback
+      
+    console.log('🔄 Navigating to VideoPreview with temp_video URI:', tempVideoUri);
+    
     navigation.navigate('VideoPreview', {
-      uri: BASE_URL + competition?.temp_video,
+      uri: tempVideoUri,
       videoDimensions: null,
-      musicUri: null,
       competition: competition,
     });
   };
@@ -268,7 +308,6 @@ const ViewComp = ({route, navigation}) => {
   };
 
   const toLeaderBoard = () => {
-    console.log(competition, '0000000000000');
     const startDateStr = competition.start_date;
 
     const startDate = new Date(startDateStr.replace(' ', 'T')); 
@@ -289,6 +328,58 @@ const ViewComp = ({route, navigation}) => {
       console.error('compId is undefined. Ensure competition data is correct.');
       Alert.alert('Message', 'There is no participant in the contest yet');
     }
+  };
+
+  // Helper function to check if competition has started
+  const hasCompetitionStarted = () => {
+    if (!competition?.start_date) return false;
+    
+    const currentDate = new Date();
+    const startDate = new Date(competition.start_date.replace(' ', 'T'));
+    
+    return currentDate >= startDate;
+  };
+
+  // Helper function to check if registration is open
+  const isRegistrationOpen = () => {
+    if (!competition) return false;
+    
+    const currentDate = new Date();
+    
+    // Get registration dates based on competition type
+    const regOpenDate = competition?.competition_type === 'competition' 
+      ? competition?.registration_open_date 
+      : competition?.competition?.registration_open_date;
+      
+    const regCloseDate = competition?.competition_type === 'competition'
+      ? competition?.registration_close_date
+      : competition?.competition?.registration_close_date;
+    
+    if (!regOpenDate || !regCloseDate) {
+      // Fallback to reg_open flag if dates are not available
+      return competition?.reg_open;
+    }
+    
+    const registrationStart = new Date(regOpenDate.replace(' at ', 'T').replace(' ', 'T'));
+    const registrationEnd = new Date(regCloseDate.replace(' at ', 'T').replace(' ', 'T'));
+    
+    return currentDate >= registrationStart && currentDate <= registrationEnd;
+  };
+
+  // Helper function to check if leaderboard should be visible
+  const shouldShowLeaderboard = () => {
+    if (!competition) return false;
+    
+    // Show leaderboard if competition has started (current date >= start_date)
+    return hasCompetitionStarted();
+  };
+
+  // Helper function to check if enroll button should be visible
+  const shouldShowEnrollButton = () => {
+    if (!competition) return false;
+    
+    // Show enroll button if registration is open
+    return isRegistrationOpen();
   };
 
   const handleMediaDownload = async (url, fileName) => {
@@ -346,20 +437,18 @@ const ViewComp = ({route, navigation}) => {
       </LinearGradient>
 
       <ScrollView contentContainerStyle={styles.container}>
-      <TouchableOpacity onPress={toLeaderBoard}>
         <Image
           source={{
-            uri: getBannerImageUrl(),
+            uri: bannerImageUrl,
           }}
           style={styles.bannerImage}
           onError={(error) => {
-            console.log('Banner image failed to load:', getBannerImageUrl(), error.nativeEvent.error);
+            console.log('Banner image failed to load:', bannerImageUrl, error.nativeEvent.error);
           }}
           onLoad={() => {
-            console.log('Banner image loaded successfully:', getBannerImageUrl());
+            console.log('Banner image loaded successfully:', bannerImageUrl);
           }}
         />
-      </TouchableOpacity>
 
       <View style={styles.videoButtonContainer}>
         <TouchableOpacity
@@ -374,38 +463,72 @@ const ViewComp = ({route, navigation}) => {
       </View>
 
       <Modal
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         visible={modalVisible}
         onRequestClose={closeModal}>
         <View style={styles.modalBackground}>
           <View style={styles.modalContainer}>
-            <View style={styles.closeButtoncontainer}>
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={() => closeModal()}>
-                <Icon name="close" style={styles.closeButtonText} size={60} />
-              </TouchableOpacity>
+            {/* Modern Close Button */}
+            <TouchableOpacity
+              style={styles.modernCloseButton}
+              onPress={() => closeModal()}
+              activeOpacity={0.8}>
+              <LinearGradient
+                colors={['#ff6b6b', '#ee5a52']}
+                style={styles.closeButtonGradient}>
+                <Icon name="close" size={22} color="#fff" />
+              </LinearGradient>
+            </TouchableOpacity>
+            
+            {/* Header with Gradient */}
+            <LinearGradient
+              colors={['#B94EA0', '#764ba2']}
+              style={styles.modalHeader}>
+              <Icon name="trophy-outline" size={28} color="#fff" />
+              <Text style={styles.modernModalTitle}>Prize Breakdown</Text>
+            </LinearGradient>
+            
+            {/* Header Row */}
+            <View style={styles.modernHeaderContainer}>
+              <LinearGradient
+                colors={['#f093fb', '#f5576c']}
+                style={styles.headerGradient}>
+                <Text style={styles.modernHeaderText}>Position</Text>
+                <Text style={styles.modernHeaderText}>Prize Amount</Text>
+              </LinearGradient>
             </View>
-            <Text style={styles.modalTitle}>Prize Breakdown</Text>
-            <View style={styles.headerContainer}>
-              <Text style={styles.headerText}>Position</Text>
-              <Text style={styles.headerText2}>Prize</Text>
-            </View>
+            
+            {/* Prize List */}
             <ScrollView
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false} // Hides the scrollbar
-            >
-              {/* List of Prizes */}
+              contentContainerStyle={styles.modernScrollContent}
+              showsVerticalScrollIndicator={false}>
               <FlatList
                 data={prize_b}
                 keyExtractor={item => item.id.toString()}
-                renderItem={({item}) => (
-                  <View style={styles.prizeItem}>
-                    <Text style={styles.position}>{item.position}</Text>
-                    <Text style={styles.amount}>₹{item.prize}</Text>
+                renderItem={({item, index}) => (
+                  <View style={[styles.modernPrizeItem, {
+                    backgroundColor: index % 2 === 0 ? '#f8f9fa' : '#ffffff'
+                  }]}>
+                    <View style={styles.positionContainer}>
+                      <LinearGradient
+                        colors={
+                          index === 0 ? ['#FFD700', '#FFA500'] : // Gold for 1st
+                          index === 1 ? ['#C0C0C0', '#A9A9A9'] : // Silver for 2nd  
+                          index === 2 ? ['#CD7F32', '#B8860B'] : // Bronze for 3rd
+                          ['#667eea', '#764ba2'] // Default gradient for others
+                        }
+                        style={styles.positionBadge}>
+                        <Text style={styles.modernPosition}>{item.position}</Text>
+                      </LinearGradient>
+                    </View>
+                    <View style={styles.amountContainer}>
+                      <Text style={styles.modernAmount}>₹{item.prize}</Text>
+                      <Text style={styles.amountSubtext}>Prize Money</Text>
+                    </View>
                   </View>
                 )}
+                scrollEnabled={false}
               />
             </ScrollView>
           </View>
@@ -483,14 +606,18 @@ const ViewComp = ({route, navigation}) => {
             <View style={styles.textContainer}>
               <Text style={styles.textLabel}>Start Date: </Text>
               <Text style={styles.textValue}>
-                {competition?.start_date_formatted}
+                {competition?.competition_type === 'competition'
+                  ? competition?.start_date
+                  : competition?.competition?.start_date}
               </Text>
             </View>
 
             <View style={styles.textContainer}>
               <Text style={styles.textLabel}>End Date: </Text>
               <Text style={styles.textValue}>
-                {competition?.end_date_formatted}
+                {competition?.competition_type === 'competition'
+                  ? competition?.end_date
+                  : competition?.competition?.end_date}
               </Text>
             </View>
 
@@ -498,8 +625,8 @@ const ViewComp = ({route, navigation}) => {
               <Text style={styles.textLabel}>Registration Opens: </Text>
               <Text style={styles.textValue}>
                 {competition?.competition_type === 'competition'
-                  ? competition?.reg_open_date
-                  : competition?.competition?.reg_open_date}
+                  ? competition?.registration_open_date
+                  : competition?.competition?.registration_open_date}
               </Text>
             </View>
 
@@ -507,8 +634,8 @@ const ViewComp = ({route, navigation}) => {
               <Text style={styles.textLabel}>Registration Closes: </Text>
               <Text style={styles.textValue}>
                 {competition?.competition_type === 'competition'
-                  ? competition?.reg_close_date
-                  : competition?.competition?.reg_close_date}
+                  ? competition?.registration_close_date
+                  : competition?.competition?.registration_close_date}
               </Text>
             </View>
 
@@ -596,30 +723,87 @@ const ViewComp = ({route, navigation}) => {
               ))}
             </View>
           )}
-        {competition?.reg_open && (
-          <TouchableOpacity
-            style={[styles.registerButton]}
-            onPress={() =>
-              competition?.is_done
-                ? navigation.navigate('Leaderboard', {
-                    compId:
-                      competition?.competition_type === 'competition'
-                        ? competition?.id
-                        : competition?.competition?.id,
-                  })
-                : competition?.is_participated
-                ? navigateVideoPreview()
-                : videoUpload()
-            }>
-            <Text style={styles.registerButtonText}>
-              {competition?.is_done
-                ? 'Leaderboard'
-                : competition?.is_participated
-                ? 'Complete'
-                : 'Enroll Now'}
-            </Text>
-          </TouchableOpacity>
-        )}
+        <View style={styles.buttonContainer}>
+          {/* Show buttons based on different date conditions */}
+          {shouldShowLeaderboard() && shouldShowEnrollButton() ? (
+            // Show both Leaderboard and Enroll buttons when both conditions are met
+            // (Competition is active AND registration period is active)
+            <>
+              <TouchableOpacity
+                style={[styles.actionButton, styles.leaderboardButton]}
+                onPress={toLeaderBoard}>
+                <LinearGradient
+                  colors={['#f59e0b', '#d97706']}
+                  style={styles.buttonGradient}>
+                  <Icon name="trophy" size={20} color="#fff" />
+                  <Text style={styles.buttonText}>Leaderboard</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+              
+              <TouchableOpacity
+                style={[styles.actionButton, styles.enrollButton]}
+                onPress={() => {
+                  if (!competition?.user_has_paid) {
+                    videoUpload();
+                  }
+                  // If user_has_paid is true, do nothing (no navigation)
+                }}>
+                <LinearGradient
+                  colors={['#B94EA0', '#764ba2']}
+                  style={styles.buttonGradient}>
+                  <Icon name="person-add" size={20} color="#fff" />
+                  <Text style={styles.buttonText}>
+                    {competition?.user_has_paid ? 'Complete' : 'Enroll Now'}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </>
+          ) : shouldShowLeaderboard() ? (
+            // Show only Leaderboard button 
+            // (Competition is active - between start and end dates)
+            <TouchableOpacity
+              style={[styles.actionButton, styles.enrollButtonSingle]}
+              onPress={toLeaderBoard}>
+              <LinearGradient
+                colors={['#f59e0b', '#d97706']}
+                style={styles.buttonGradient}>
+                <Icon name="trophy" size={20} color="#fff" />
+                <Text style={styles.buttonText}>Leaderboard</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          ) : shouldShowEnrollButton() ? (
+            // Show only Enroll button 
+            // (Registration period is active - between reg open and reg close dates)
+            <TouchableOpacity
+              style={[styles.actionButton, styles.enrollButtonSingle]}
+              onPress={() => {
+                if (!competition?.user_has_paid) {
+                  videoUpload();
+                }
+                // If user_has_paid is true, do nothing (no navigation)
+              }}>
+              <LinearGradient
+                colors={['#B94EA0', '#764ba2']}
+                style={styles.buttonGradient}>
+                <Icon name="person-add" size={20} color="#fff" />
+                <Text style={styles.buttonText}>
+                  {competition?.user_has_paid ? 'Complete' : 'Enroll Now'}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          ) : (
+            // Show message when neither condition is met
+            <View style={styles.noButtonContainer}>
+              <Text style={styles.noButtonText}>
+                {!hasCompetitionStarted() && !isRegistrationOpen() 
+                  ? "Competition not yet started and registration not open" 
+                  : !hasCompetitionStarted() 
+                  ? "Competition not yet started"
+                  : "Registration is currently closed"}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
       <Modal transparent={true} animationType="fade" visible={loading}>
         <View style={styles.loaderContainer}>
@@ -769,27 +953,45 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingVertical: 3,
   },
-  registerButton: {
-    width: '100%',
-    alignSelf: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingVertical: 10,
-    marginTop: 15,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    elevation: 5,
-    borderColor: '#fff',
-    borderWidth: 1,
+  // Modern Button Styles
+  buttonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 20,
+    gap: 12,
+    paddingHorizontal: 5,
   },
-  registerButtonText: {
-    color: '#B94EA0',
-    textAlign: 'center',
-    fontSize: 22,
+  actionButton: {
+    borderRadius: 15,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    overflow: 'hidden',
+  },
+  leaderboardButton: {
+    flex: 1,
+  },
+  enrollButton: {
+    flex: 1,
+  },
+  enrollButtonSingle: {
+    flex: 1,
+  },
+  buttonGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  buttonText: {
+    color: '#fff',
+    fontSize: 16,
     fontWeight: 'bold',
-    fontFamily: 'DMSans_700Bold',
+    textAlign: 'center',
   },
   registration1text: {
     flex: 1,
@@ -888,91 +1090,150 @@ const styles = StyleSheet.create({
 
   modalBackground: {
     flex: 1,
-    justifyContent: 'center', // Center vertically
-    alignItems: 'center', // Center horizontally
-    backgroundColor: 'rgba(0, 0, 0, 0.5)', // Semi-transparent background
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
   },
   modalContainer: {
-    width: '90%', // Modal width
-    height: 400, // Fixed height
-    backgroundColor: 'white',
-    borderRadius: 10,
-    padding: 20,
+    width: '92%',
+    maxHeight: '85%',
+    backgroundColor: '#ffffff',
+    borderRadius: 25,
+    elevation: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    overflow: 'hidden',
   },
-  scrollContent: {
-    flexGrow: 1,
+  modernCloseButton: {
+    position: 'absolute',
+    top: 15,
+    right: 15,
+    zIndex: 10,
+    borderRadius: 20,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
   },
-  modalTitle: {
+  closeButtonGradient: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 25,
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  modernModalTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    marginBottom: 20,
+    color: '#ffffff',
     textAlign: 'center',
-    fontFamily: 'DMSans_400Regular',
-    color: '#B94EA0',
-    marginTop: 15,
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  prizeItem: {
+  modernHeaderContainer: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 15,
+    overflow: 'hidden',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 5,
+  },
+  headerGradient: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginVertical: 10,
-    borderBottomWidth: 1, // Sets the thickness of the border
-    borderBottomColor: '#ddd', // Sets the color of the border (light gray, can adjust as needed)
-    paddingBottom: 10, // Optional: adds some space below the text and the border
+    paddingVertical: 15,
+    paddingHorizontal: 20,
   },
-  position: {
-    fontSize: 16,
-    fontFamily: 'DMSans_700Regular',
-    fontWeight: 'bold',
-    color: '#000',
-  },
-  amount: {
+  modernHeaderText: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#B94EA0',
-  },
-  closeButtoncontainer: {
-    position: 'absolute', // Ensure the container is positioned within the modal
-    top: 10, // Adjust for top margin from the top of the modal
-    right: 10, // Adjust for right margin from the right side of the modal
-    zIndex: 1, // Ensures the button is on top of other elements in the modal
-  },
-
-  closeButton: {
-    width: 50,
-    height: 50, // Ensure the button is square
-    // backgroundColor: '#2196F3', // You can add color if needed
-    alignItems: 'center',
-    justifyContent: 'center', // Centers the Icon within the button
-    borderRadius: 25,
-    padding: 10,
-  },
-
-  closeButtonText: {
-    color: '#000', // Change text color to white for better visibility
-    fontSize: 30,
-  },
-  headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginVertical: 10,
-    paddingHorizontal: 0,
-  },
-
-  headerText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#000', // Adjust color as needed
+    color: '#ffffff',
+    textAlign: 'center',
     flex: 1,
-    textAlign: 'left', // Ensures the text takes up available space
-    // textAlign: 'center', // Centers the heading text
   },
-  headerText2: {
+  modernScrollContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 25,
+  },
+  modernPrizeItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    marginVertical: 4,
+    borderRadius: 15,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+  },
+  positionContainer: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  positionBadge: {
+    paddingVertical: 8,
+    paddingHorizontal: 15,
+    borderRadius: 20,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  modernPosition: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#ffffff',
+    textAlign: 'center',
+  },
+  amountContainer: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  modernAmount: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#000',
-    textAlign: 'right', // Adjust color as needed
-    flex: 1, // Ensures the text takes up available space
-    // textAlign: 'center', // Centers the heading text
+    color: '#B94EA0',
+    marginBottom: 2,
+  },
+  amountSubtext: {
+    fontSize: 12,
+    color: '#666',
+    fontStyle: 'italic',
+  },
+  noButtonContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  noButtonText: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    fontWeight: '500',
   },
 });
 
