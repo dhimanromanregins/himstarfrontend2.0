@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Ionicons';
-import Carousel from 'react-native-snap-carousel';
+import PagerView from 'react-native-pager-view';
 import { useMultiApiCache } from '../hooks/useApiCache';
 import {
   getCategories,
@@ -64,7 +64,7 @@ const HomeOptimized = ({navigation}) => {
   
   // Debounce timer
   const debounceTimer = useRef(null);
-  const carouselRef = useRef(null);
+  const pagerRef = useRef(null);
   
   // API configurations for caching
   const apiConfigs = [
@@ -579,27 +579,18 @@ const HomeOptimized = ({navigation}) => {
         {/* Banners */}
         {banners && banners.length > 0 && (
           <View style={styles.bannerWrapper}>
-            <Carousel
-              layout="default"
-              ref={carouselRef}
-              data={banners}
-              renderItem={({item, index}) => (
-                <BannerItem item={item} play={index === activeSlide} />
-              )}
-              sliderWidth={sliderWidth}
-              itemWidth={itemWidth}
-              layoutCardOffset={9}
-              contentContainerCustomStyle={styles.carouselContent}
-              onSnapToItem={index => setActiveSlide(index)}
-              autoplay={true}
-              autoplayDelay={500}
-              autoplayInterval={4000}
-              loop={true}
-              enableMomentum={false}
-              lockScrollWhileSnapping={true}
-              inactiveSlideScale={0.9}
-              inactiveSlideOpacity={0.7}
-            />
+            <PagerView
+              style={styles.pagerView}
+              ref={pagerRef}
+              initialPage={0}
+              onPageSelected={(e) => setActiveSlide(e.nativeEvent.position)}
+            >
+              {banners.map((item, index) => (
+                <View key={index} style={styles.bannerContainer}>
+                  <BannerItem item={item} play={index === activeSlide} />
+                </View>
+              ))}
+            </PagerView>
             {banners.length > 1 && (
               <View style={styles.pagination}>
                 {banners.map((_, index) => (
@@ -765,9 +756,77 @@ const HomeOptimized = ({navigation}) => {
   );
 };
 
-// Styles remain the same as original Home component
 const styles = StyleSheet.create({
-  // ... Same styles as original Home.js ...
+  container: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  bannerWrapper: {
+    marginVertical: 8,
+    alignItems: 'center',
+    height: 220,
+  },
+  pagerView: {
+    flex: 1,
+    width: sliderWidth,
+    height: 200,
+  },
+  bannerContainer: {
+    flex: 1,
+    padding: 5,
+  },
+  pagination: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
+  paginationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginHorizontal: 4,
+  },
+  paginationDotActive: {
+    backgroundColor: '#B94EA0',
+  },
+  paginationDotInactive: {
+    backgroundColor: 'rgba(185, 78, 160, 0.3)',
+  },
+  startbuttonview: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    zIndex: 1000,
+  },
+  startedbutton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  loadingText: {
+    color: '#B94EA0',
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 10,
+  },
+  smartLoadingText: {
+    color: '#B94EA0',
+    fontSize: 14,
+    fontWeight: '500',
+  },
 });
 
 export default HomeOptimized;

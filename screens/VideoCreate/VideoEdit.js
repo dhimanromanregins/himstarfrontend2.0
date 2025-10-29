@@ -14,7 +14,8 @@ import {
     Animated,
     Easing,
     SafeAreaView,
-    Dimensions
+    Dimensions,
+    ToastAndroid
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Ionicons';
 import LinearGradient from 'react-native-linear-gradient';
@@ -258,7 +259,18 @@ const MusicModal = ({ visible, onClose, handleTrackSelectWithVideo }) => {
 
 
 const VideoEdit = ({ route, navigation }) => {
-    const { uri, videoDimensions, competition } = route.params;
+    // Defensive extraction of route params to avoid crashes when params are missing
+    const uri = route?.params?.uri ?? null;
+    const rawVideoDimensions = route?.params?.videoDimensions ?? { width: '100%', height: 300 };
+    
+    // Validate and sanitize video dimensions
+    const videoDimensions = {
+        width: rawVideoDimensions?.width || '100%',
+        height: rawVideoDimensions?.height || 300
+    };
+    
+    const competition = route?.params?.competition ?? null;
+
     const [isMusicModalVisible, setIsMusicModalVisible] = useState(false);
     const [isMuted, setIsMuted] = useState(false);
     const [isPlaying, setIsPlaying] = useState(true);
@@ -324,12 +336,18 @@ const VideoEdit = ({ route, navigation }) => {
     };
 
     const togglePlayPause = () => {
-        setIsPlaying(!isPlaying);
-        if(soundWithVideo && !isPlaying){
-            soundWithVideo.play();
-        }
-        if(soundWithVideo && isPlaying){
-            soundWithVideo.pause();
+        try {
+            setIsPlaying(!isPlaying);
+            if(soundWithVideo && !isPlaying){
+                soundWithVideo.play();
+            }
+            if(soundWithVideo && isPlaying){
+                soundWithVideo.pause();
+            }
+        } catch (error) {
+            console.error('Error toggling play/pause:', error);
+            // Fallback - just toggle the state without sound
+            setIsPlaying(!isPlaying);
         }
     };
 
@@ -346,39 +364,94 @@ const VideoEdit = ({ route, navigation }) => {
     };
 
     const handleTrackSelectWithVideo = (item) => {
-        setIsMusicModalVisible(false);
-        setMusic(item);
-        const track = new Sound(item.preview, null, (error) => {
-            if (error) {
-                console.log('Failed to load the track', error);
+        try {
+            setIsMusicModalVisible(false);
+            setMusic(item);
+            
+            // Validate item and preview URL
+            if (!item || !item.preview) {
+                Alert.alert('Error', 'Invalid audio track selected');
                 return;
             }
-            setSoundWithVideo(track);
-            track.play();
-            setIsPlaying(true);
-            if (videoRef.current) {
-                videoRef.current.seek(0);
+            
+            const track = new Sound(item.preview, null, (error) => {
+                if (error) {
+                    console.error('Failed to load the track:', error);
+                    Alert.alert('Audio Error', 'Unable to load selected track');
+                    return;
+                }
+                setSoundWithVideo(track);
+                try {
+                    track.play();
+                    setIsPlaying(true);
+                    if (videoRef.current) {
+                        videoRef.current.seek(0);
+                    }
+                } catch (playError) {
+                    console.error('Error playing track:', playError);
+                }
+            });
+            
+            if(soundWithVideo){
+                try {
+                    soundWithVideo.pause();
+                } catch (pauseError) {
+                    console.error('Error pausing previous track:', pauseError);
+                }
             }
-        });
-        if(soundWithVideo){
-            soundWithVideo.pause();
-        };
+        } catch (error) {
+            console.error('Error in handleTrackSelectWithVideo:', error);
+            Alert.alert('Error', 'Unable to select audio track');
+        }
     };
 
     const handleVideoEnd = () => {
-        if (soundWithVideo) {
-            soundWithVideo.setCurrentTime(0);
-            soundWithVideo.play();
+        try {
+            if (soundWithVideo) {
+                soundWithVideo.setCurrentTime(0);
+                soundWithVideo.play();
+            }
+            // Reset video to beginning if no sound
+            if (videoRef.current) {
+                videoRef.current.seek(0);
+            }
+        } catch (error) {
+            console.error('Error handling video end:', error);
         }
     };
 
     const navigateVideoPreview = async()=>{
-        setIsPlaying(false);
-        if (soundWithVideo) {
-            soundWithVideo.pause();
-        };
+        try {
+            setIsPlaying(false);
+            if (soundWithVideo) {
+                soundWithVideo.pause();
+            }
 
-        navigation.navigate('VideoPreview', { uri: videoUri, videoDimensions: videoDimensions, competition: competition });
+            // Validate required data before navigation
+            if (!videoUri) {
+                ToastAndroid.show('No video available to preview', ToastAndroid.SHORT);
+                return;
+            }
+
+            if (!videoDimensions) {
+                console.warn('Missing videoDimensions, using defaults');
+            }
+
+            // Ensure we have valid competition data
+            if (!competition) {
+                ToastAndroid.show('Competition information is missing', ToastAndroid.SHORT);
+                return;
+            }
+
+            navigation.navigate('VideoPreview', { 
+                uri: videoUri, 
+                videoDimensions: videoDimensions || { width: '100%', height: 300 },
+                competition: competition 
+            });
+        } catch (error) {
+            console.error('Navigation error:', error);
+            ToastAndroid.show('Unable to preview video at this time', ToastAndroid.SHORT);
+        }
     };
 
     return (
@@ -433,7 +506,7 @@ const VideoEdit = ({ route, navigation }) => {
                         activeOpacity={1}
                     >
                         <View style={[styles.modernVideoContainer, videoDimensions]}>
-                            {videoUri ? (
+                            {videoUri && typeof videoUri === 'string' && videoUri.trim() !== '' ? (
                                 <>
                                     <Video
                                         ref={videoRef}
@@ -444,6 +517,22 @@ const VideoEdit = ({ route, navigation }) => {
                                         muted={soundWithVideo ? true : isMuted}
                                         repeat={true}
                                         onEnd={() => soundWithVideo ? handleVideoEnd() : null}
+                                        onError={(error) => {
+                                            console.error('Video playback error:', error);
+                                            Alert.alert('Video Error', 'Unable to play video. Please try again.');
+                                        }}
+                                        onLoad={(data) => {
+                                            console.log('Video loaded successfully:', data);
+                                        }}
+                                        onLoadStart={() => {
+                                            console.log('Video loading started');
+                                        }}
+                                        onBuffer={(data) => {
+                                            console.log('Video buffering:', data.isBuffering);
+                                        }}
+                                        playWhenInactive={false}
+                                        playInBackground={false}
+                                        ignoreSilentSwitch="ignore"
                                     />
                                     
                                     {/* Video Overlay */}

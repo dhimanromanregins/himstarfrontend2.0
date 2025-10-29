@@ -596,31 +596,65 @@ export const fetchSpecificCompetition = async (navigation, id, compType='null') 
 export const saveTempParticipant = async (navigation, data, onUploadProgress = null) => {
     try {
         const token = await getAuthToken();
+        console.log('📤 Starting saveTempParticipant API call');
+        
         const response = await axios.post(ENDPOINTS.saveTempParticipant, data, {
             headers: {
               Authorization: `Bearer ${token}`,
               'Content-Type': 'multipart/form-data',
             },
             onUploadProgress: (progressEvent) => {
-                if (onUploadProgress && progressEvent.total) {
+                if (onUploadProgress && progressEvent.total && progressEvent.total > 0) {
                     const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
                     console.log('📤 saveTempParticipant progress:', percentCompleted + '%', 
-                               'loaded:', progressEvent.loaded, 
-                               'total:', progressEvent.total);
+                               'loaded:', (progressEvent.loaded / 1024 / 1024).toFixed(2) + 'MB', 
+                               'total:', (progressEvent.total / 1024 / 1024).toFixed(2) + 'MB');
                     onUploadProgress(percentCompleted);
+                } else if (onUploadProgress && progressEvent.loaded) {
+                    // Fallback for when total is not available
+                    const loadedMB = (progressEvent.loaded / 1024 / 1024).toFixed(2);
+                    console.log('📤 saveTempParticipant progress (no total):', loadedMB + 'MB loaded');
+                    // Estimate progress based on typical video sizes
+                    const estimatedProgress = Math.min(95, (progressEvent.loaded / (50 * 1024 * 1024)) * 100);
+                    onUploadProgress(Math.round(estimatedProgress));
                 } else if (onUploadProgress) {
-                    console.log('⚠️ saveTempParticipant progress event missing total:', progressEvent);
+                    console.log('⚠️ saveTempParticipant progress event:', progressEvent);
                 }
             },
-            timeout: 60000, // 60 second timeout for large videos
+            timeout: 120000, // 120 second timeout for very large videos from phone cameras
+            maxContentLength: Infinity,
+            maxBodyLength: Infinity
         });
+        
+        console.log('✅ saveTempParticipant successful:', response.status);
         return [response.status, response.data];
     } catch (error) {
-        console.log('error?.response?.data>>>', error?.response?.data);
+        console.log('❌ saveTempParticipant error:', error);
+        console.log('❌ Error response data:', error?.response?.data);
+        console.log('❌ Error status:', error?.response?.status);
+        console.log('❌ Error message:', error?.message);
+        console.log('❌ Error code:', error?.code);
+        
+        // More specific error messages for common issues
+        let errorMessage = 'Upload failed. Please try again.';
+        
+        if (error?.code === 'ECONNABORTED' || error?.message?.includes('timeout')) {
+            errorMessage = 'Upload timed out. Your video might be too large. Try compressing it first.';
+        } else if (error?.code === 'ERR_NETWORK') {
+            errorMessage = 'Network error. Check your internet connection and try again.';
+        } else if (error?.response?.status === 413) {
+            errorMessage = 'Video file is too large for upload. Please compress or choose a smaller video.';
+        } else if (error?.response?.status === 415) {
+            errorMessage = 'Video format not supported. Please try with an MP4 file.';
+        } else if (error?.response?.data?.message) {
+            errorMessage = error.response.data.message;
+        }
+        
         if (error?.response?.status === 401){
             await logoutUser(navigation)
         }
-        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+        
+        return [error?.response?.status || 500, errorMessage];
     }
 };
 

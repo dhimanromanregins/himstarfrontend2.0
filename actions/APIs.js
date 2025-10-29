@@ -3,8 +3,8 @@
 // iOS Simulator: Use localhost or your machine's IP
 // Real Device: Use your machine's actual IP address
 
-export const BASE_URL = 'https://himstar.co.in/';
-export const API_BASE_URL = 'https://himstar.co.in/api';
+export const BASE_URL = 'http://192.168.1.3:8002/';
+export const API_BASE_URL = 'http://192.168.1.3:8002/api';
 
 // Alternative URLs for testing:
 // export const BASE_URL = 'http://10.0.2.2:8000/';  // For Android emulator if server is on localhost:8000

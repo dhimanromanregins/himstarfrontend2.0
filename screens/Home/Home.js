@@ -27,7 +27,7 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Ionicons';
-import Carousel from 'react-native-snap-carousel';
+import PagerView from 'react-native-pager-view';
 import LinearGradient from 'react-native-linear-gradient';
 import QueryIcon from "../../assets/images/query-svgrepo-com.svg"
 import HistoryIcon from "../../assets/images/events-svgrepo-com.svg"
@@ -71,7 +71,7 @@ const Home = ({navigation}) => {
   const overlayOpacity = useRef(new Animated.Value(0)).current;
   const [categories, setCategories] = useState([]);
   const [banners, setBanners] = useState([]);
-  const carouselRef = useRef(null);
+  const pagerRef = useRef(null);
   const [upcomingCompetitions, setUpcomingCompetitions] = useState([]);
   const [activeCompetitions, setActiveCompetitions] = useState([]);
   const [tournaments, setTournaments] = useState([]);
@@ -1346,43 +1346,25 @@ const Home = ({navigation}) => {
         {/* Enhanced Banner Carousel Section */}
         {banners && banners.length > 0 ? (
           <View style={styles.bannerWrapper}>
-            <Carousel
-              layout="default"
-              ref={carouselRef}
-              data={banners}
-              renderItem={renderBannerItem}
-              sliderWidth={sliderWidth}
-              itemWidth={itemWidth}
-              layoutCardOffset={0} // Remove card offset for better centering
-              contentContainerCustomStyle={styles.carouselContent}
-              activeSlideAlignment="center" // Ensure active slide is centered
-              onSnapToItem={index => {
+            <PagerView
+              style={styles.pagerView}
+              ref={pagerRef}
+              initialPage={0}
+              onPageSelected={(e) => {
+                const index = e.nativeEvent.position;
                 setActiveSlide(index);
-                
-                // Sliding effect commented out for now
-                // Clear any existing video timeout
-                // if (autoplayTimeoutRef.current) {
-                //   clearTimeout(autoplayTimeoutRef.current);
-                //   autoplayTimeoutRef.current = null;
-                // }
                 
                 // Reset video states when slide changes
                 setVideoDuration(null);
                 setVideoProgress(0);
-                // setShouldAutoplay(true);
               }}
-              keyExtractor={(item, index) => `banner-${index}-${item.title || item.id}`}
-              // autoplay={shouldAutoplay}
-              // autoplayDelay={500}
-              // autoplayInterval={videoDuration ? Math.max(videoDuration * 1000, 6000) : 4000}
-              autoplay={false}
-              loop={true}
-              enableMomentum={false}
-              lockScrollWhileSnapping={true}
-              scrollEnabled={true} // Re-enable manual scrolling
-              inactiveSlideScale={0.9}
-              inactiveSlideOpacity={0.7}
-            />
+            >
+              {banners.map((item, index) => (
+                <View key={`banner-${index}-${item.title || item.id}`} style={styles.bannerContainer}>
+                  {renderBannerItem({item, index})}
+                </View>
+              ))}
+            </PagerView>
             {banners.length > 1 && (
               <View style={styles.pagination}>
                 {banners.map((_, index) => (
@@ -1852,7 +1834,17 @@ const styles = StyleSheet.create({
   // Enhanced Banner Styles
   bannerWrapper: {
     marginVertical: 8,
-    alignItems: 'center', // Center the carousel
+    alignItems: 'center',
+    height: 220,
+  },
+  pagerView: {
+    flex: 1,
+    width: sliderWidth,
+    height: 200,
+  },
+  bannerContainer: {
+    flex: 1,
+    padding: 10,
   },
   carouselContent: {
     paddingVertical: 10,

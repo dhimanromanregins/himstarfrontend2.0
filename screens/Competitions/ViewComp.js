@@ -743,7 +743,11 @@ const ViewComp = ({route, navigation}) => {
               <TouchableOpacity
                 style={[styles.actionButton, styles.enrollButton]}
                 onPress={() => {
-                  if (!competition?.user_has_paid) {
+                  const userHasPaid = competition?.competition_type === 'tournament' 
+                    ? competition?.competition?.user_has_paid || competition?.user_has_paid
+                    : competition?.user_has_paid;
+                  
+                  if (!userHasPaid) {
                     videoUpload();
                   }
                   // If user_has_paid is true, do nothing (no navigation)
@@ -753,7 +757,9 @@ const ViewComp = ({route, navigation}) => {
                   style={styles.buttonGradient}>
                   <Icon name="person-add" size={20} color="#fff" />
                   <Text style={styles.buttonText}>
-                    {competition?.user_has_paid ? 'Complete' : 'Enroll Now'}
+                    {(competition?.competition_type === 'tournament' 
+                      ? competition?.competition?.user_has_paid || competition?.user_has_paid
+                      : competition?.user_has_paid) ? 'Complete' : 'Enroll Now'}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -777,7 +783,11 @@ const ViewComp = ({route, navigation}) => {
             <TouchableOpacity
               style={[styles.actionButton, styles.enrollButtonSingle]}
               onPress={() => {
-                if (!competition?.user_has_paid) {
+                const userHasPaid = competition?.competition_type === 'tournament' 
+                  ? competition?.competition?.user_has_paid || competition?.user_has_paid
+                  : competition?.user_has_paid;
+                
+                if (!userHasPaid) {
                   videoUpload();
                 }
                 // If user_has_paid is true, do nothing (no navigation)
@@ -787,7 +797,9 @@ const ViewComp = ({route, navigation}) => {
                 style={styles.buttonGradient}>
                 <Icon name="person-add" size={20} color="#fff" />
                 <Text style={styles.buttonText}>
-                  {competition?.user_has_paid ? 'Complete' : 'Enroll Now'}
+                  {(competition?.competition_type === 'tournament' 
+                    ? competition?.competition?.user_has_paid || competition?.user_has_paid
+                    : competition?.user_has_paid) ? 'Complete' : 'Enroll Now'}
                 </Text>
               </LinearGradient>
             </TouchableOpacity>

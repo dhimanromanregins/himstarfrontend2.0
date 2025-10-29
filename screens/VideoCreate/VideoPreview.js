@@ -55,14 +55,36 @@ const VideoPreview = ({ route, navigation }) => {
     const progressAnim = useRef(new Animated.Value(0)).current;
 
     // Progress simulation for fallback when server doesn't send progress
-    const simulateProgress = (duration = 10000) => {
+    const simulateProgress = (duration = 20000) => {
         let progress = 0;
-        const increment = Math.random() * 5 + 2; // Random increment between 2-7%
+        let stage = 'uploading';
+        const baseIncrement = 2;
+        
+        console.log('📤 Starting progress simulation for', duration/1000, 'seconds');
         
         progressIntervalRef.current = setInterval(() => {
+            // Variable speed based on stage
+            let increment = baseIncrement;
+            
+            if (progress < 30) {
+                // Initial upload - faster progress
+                increment = Math.random() * 4 + 3; // 3-7%
+                setUploadStatus('Uploading video...');
+            } else if (progress < 70) {
+                // Middle phase - slower
+                increment = Math.random() * 3 + 1; // 1-4%
+                setUploadStatus('Processing video...');
+            } else if (progress < 95) {
+                // Final phase - very slow
+                increment = Math.random() * 1 + 0.5; // 0.5-1.5%
+                setUploadStatus('Finalizing upload...');
+            }
+            
             progress += increment;
+            
             if (progress >= 95) {
                 progress = 95; // Stop at 95% until real completion
+                setUploadStatus('Almost done...');
                 if (progressIntervalRef.current) {
                     clearInterval(progressIntervalRef.current);
                     progressIntervalRef.current = null;
@@ -70,13 +92,13 @@ const VideoPreview = ({ route, navigation }) => {
                 return;
             }
             
-            setUploadProgress(progress);
+            setUploadProgress(Math.round(progress));
             Animated.timing(progressAnim, {
                 toValue: progress,
-                duration: 200,
+                duration: 300,
                 useNativeDriver: false,
             }).start();
-        }, duration / 20); // Update 20 times during the duration
+        }, duration / 30); // Update 30 times during the duration
     };
 
     const stopProgressSimulation = () => {
@@ -290,7 +312,7 @@ const VideoPreview = ({ route, navigation }) => {
         setLoading(true);
         setIsUploading(true);
         setUploadProgress(0);
-        setUploadStatus('Uploading video...');
+        setUploadStatus('Preparing video for upload...');
         
         // Check if temp_video exists and is not null/empty, otherwise use original uri
         const hasValidTempVideo = competition?.temp_video && 
@@ -298,28 +320,67 @@ const VideoPreview = ({ route, navigation }) => {
                                  competition.temp_video.trim() !== '';
         const uploadUri = hasValidTempVideo ? videoUri : uri;
         
+        console.log('📤 Starting video upload...');
+        console.log('📹 Upload URI:', uploadUri);
+        console.log('🏆 Competition ID:', competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id);
+        
+        // Validate URI before upload
+        if (!uploadUri) {
+            console.error('❌ No valid video URI for upload');
+            ToastAndroid.show('No video to upload. Please select a video first.', ToastAndroid.SHORT);
+            setLoading(false);
+            setIsUploading(false);
+            return;
+        }
+        
         const formData = new FormData();
+        
+        // Handle different video formats from phone cameras
+        let videoName = 'video.mp4';
+        let videoType = 'video/mp4';
+        
+        // Try to detect video type from URI
+        if (uploadUri.toLowerCase().includes('.mov')) {
+            videoType = 'video/quicktime';
+            videoName = 'video.mov';
+        } else if (uploadUri.toLowerCase().includes('.avi')) {
+            videoType = 'video/avi';
+            videoName = 'video.avi';
+        } else if (uploadUri.toLowerCase().includes('.3gp')) {
+            videoType = 'video/3gpp';
+            videoName = 'video.3gp';
+        }
+        
         formData.append('video', {
             uri: uploadUri,
-            type: 'video/mp4',
-            name: 'video.mp4',
+            type: videoType,
+            name: videoName,
         });
         formData.append('competition', competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id);
+        
+        console.log('📤 FormData prepared:', {
+            videoType,
+            videoName,
+            competitionId: competition?.competition_type === 'competition' ? competition.id : competition?.competition?.id
+        });
+        
+        setUploadStatus('Uploading video...');
         
         // Start progress simulation as fallback
         let hasReceivedProgress = false;
         progressTimeoutRef.current = setTimeout(() => {
             if (!hasReceivedProgress) {
                 console.log('📤 No progress received, starting simulation');
-                simulateProgress(10000); // 10 second simulation for upload
+                simulateProgress(20000); // 20 second simulation for larger videos
             }
-        }, 2000); // Wait 2 seconds before starting simulation
+        }, 3000); // Wait 3 seconds before starting simulation
         
         const result = await saveTempParticipant(navigation, formData, (progress) => {
             hasReceivedProgress = true;
             stopProgressSimulation(); // Stop simulation when real progress comes
             console.log('📤 Video upload progress received:', progress + '%');
             setUploadProgress(progress);
+            setUploadStatus(`Uploading video... ${progress}%`);
             // Animate progress bar
             Animated.timing(progressAnim, {
                 toValue: progress,
@@ -328,12 +389,14 @@ const VideoPreview = ({ route, navigation }) => {
             }).start();
         });
         
-        console.log('Results: ', result);
+        console.log('📤 Upload Results: ', result);
         
         // Stop any progress simulation
         stopProgressSimulation();
         
-        if (result[0] === 200){
+        if (result[0] === 200 || result[0] === 201){
+            console.log('✅ Video upload successful!');
+            
             // Ensure 100% is shown for at least 1 second
             setUploadProgress(100);
             Animated.timing(progressAnim, {
@@ -353,11 +416,20 @@ const VideoPreview = ({ route, navigation }) => {
             await compRegister();
         }
         else{
+            console.log('❌ Video upload failed with status:', result[0]);
+            console.log('❌ Error message:', result[1]);
+            
             stopProgressSimulation(); // Stop simulation on error
-            ToastAndroid.show('Something went wrong!, please try again!', ToastAndroid.SHORT);
+            
+            // Show specific error message or generic fallback
+            const errorMessage = typeof result[1] === 'string' ? result[1] : 'Upload failed. Please check your video file and try again.';
+            ToastAndroid.show(errorMessage, ToastAndroid.LONG);
+            
             // Pause video before navigating back on error
             setIsPlaying(false);
-            navigation.goBack();
+            
+            // Don't immediately go back - let user try again
+            console.log('❌ Upload failed, staying on page for retry');
         }
         setLoading(false);
         setIsUploading(false);

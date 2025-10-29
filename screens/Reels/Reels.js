@@ -41,6 +41,7 @@ const Reels = ({ route, navigation }) => {
   const [newComment, setNewComment] = useState('');
   const [userId, setUserId] = useState(null);
   const [userPicture, setUserPicture] = useState(null);
+  const [username, setUsername] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [commentAdding, setCommentAdding] = useState(false);
 
@@ -61,10 +62,13 @@ const Reels = ({ route, navigation }) => {
     console.log('👤 fetchUser called');
     const id = await AsyncStorage.getItem('RegAuthId');
     const userPic = await AsyncStorage.getItem('AuthImage');
+    const userName = await AsyncStorage.getItem('AuthUser');
     console.log('👤 Retrieved userId:', id);
     console.log('👤 Retrieved userPic:', userPic ? 'exists' : 'null');
+    console.log('👤 Retrieved username:', userName);
     setUserPicture(userPic);
     setUserId(id);
+    setUsername(userName);
   };
   
   const getPostedVideos = async() => {
@@ -181,8 +185,14 @@ const Reels = ({ route, navigation }) => {
     }
   };
 
+  // Hide bottom tab bar when screen is focused, show it back when unfocused
   useFocusEffect(
     useCallback(() => {
+      // Hide tab bar
+      navigation.getParent()?.setOptions({
+        tabBarStyle: { display: 'none' }
+      });
+      
       console.log('🎯 Screen focused, userId:', userId);
       console.log('🎯 Route params - value:', value, 'vId:', vId);
       
@@ -196,10 +206,14 @@ const Reels = ({ route, navigation }) => {
       }
       
       return () => {
+        // Show tab bar back when leaving screen
+        navigation.getParent()?.setOptions({
+          tabBarStyle: undefined
+        });
         console.log('🔄 Screen unfocused - keeping userId for stability');
         // Don't clear userId to prevent video disappearing
       };
-    }, [userId]) // Add userId to dependency to prevent stale closures
+    }, [userId, navigation]) // Add navigation to dependency
   );
 
   const [isLoadingVideos, setIsLoadingVideos] = useState(false);
@@ -277,7 +291,7 @@ const Reels = ({ route, navigation }) => {
       const result = await postComment(navigation, {post: commentsModalVisible, content: newComment});
       if (result[0] === 201){
         setComments((prevComments) => [
-          { id: result[1].id, content: newComment, profile_pic: userPicture, username: 'avajay201' },
+          { id: result[1].id, content: newComment, profile_image: userPicture, username: username || 'User' },
           ...prevComments,
         ]);
         const updatedVideos = videos.map((video) => {
@@ -383,7 +397,10 @@ const Reels = ({ route, navigation }) => {
     const videoUrl = getVideoUrl(item);
     
     return (
-      <View style={styles.videoContainer}>
+      <TouchableOpacity 
+        style={styles.videoContainer}
+        onPress={() => setPaused(!paused)}
+        activeOpacity={1}>
         {loading && <ActivityIndicator size="large" color="white" style={{ position: 'absolute', zIndex: 1 }} />}
 
         <Video
@@ -396,23 +413,6 @@ const Reels = ({ route, navigation }) => {
           repeat
           muted={isMuted}
         />
-
-        {!loading && (
-          <TouchableOpacity 
-            onPress={() => setPaused(!paused)} 
-            style={styles.playPauseButton}
-            activeOpacity={0.7}>
-            <LinearGradient
-              colors={['rgba(255,255,255,0.25)', 'rgba(255,255,255,0.15)']}
-              style={styles.playButtonGradient}>
-              <Icon
-                name={paused ? 'play-arrow' : 'pause'}
-                size={50}
-                color="white"
-              />
-            </LinearGradient>
-          </TouchableOpacity>
-        )}
 
         <LinearGradient
           colors={['transparent', 'rgba(0,0,0,0.6)', 'rgba(0,0,0,0.8)']}
@@ -496,7 +496,7 @@ const Reels = ({ route, navigation }) => {
             </LinearGradient>
           </TouchableOpacity>
         </View>
-      </View>
+      </TouchableOpacity>
     )
   });
 
@@ -709,35 +709,16 @@ const styles = StyleSheet.create({
     position: 'relative',
     backgroundColor: '#000',
   },
-  playPauseButton: {
-    position: 'absolute',
-    top: height / 2 - 40,
-    alignSelf: 'center',
-    zIndex: 3,
-  },
-  playButtonGradient: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-  },
+  // Removed playPauseButton and playButtonGradient styles since we're using invisible touch area now
   userInfoGradient: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 150,
+    height: 180,
     zIndex: 3,
     justifyContent: 'flex-end',
-    paddingBottom: "20%",
+    paddingBottom: 100, // Increased padding to clear bottom navigation
   },
   userInfoContainer: {
     flexDirection: 'row',
@@ -789,7 +770,7 @@ const styles = StyleSheet.create({
   },
   actionsContainer: {
     position: 'absolute',
-    bottom: 40,
+    bottom: 120, // Increased bottom margin to clear bottom navigation
     right: 15,
     alignItems: 'center',
     zIndex: 3,

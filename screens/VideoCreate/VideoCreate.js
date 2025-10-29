@@ -94,21 +94,52 @@ const VideoCreate = ({ route, navigation }) => {
 
     const compressVideo = async (videoUri, width, height) => {
         setLoading(true);
+        console.log('🔄 Starting video compression...');
+        console.log('📹 Original video URI:', videoUri);
+        
         try {
+            // More comprehensive compression settings for phone camera videos
             const compressedVideoUri = await VideoCompressor.compress(videoUri, {
                 compressionMethod: 'auto',
+                maxSize: 1920, // Max resolution
+                quality: 'medium', // Balance between quality and size
+                bitrate: 1500000, // 1.5Mbps for good quality
+                fps: 30, // Standard frame rate
+                minimumFileSizeForCompress: 5, // Compress files larger than 5MB
             });
-            setLoading(false);
-            setCompressToUri(null);
-            setVideoUri(compressedVideoUri);
+            
+            console.log('✅ Video compression completed');
+            console.log('📹 Compressed video URI:', compressedVideoUri);
+            
+            // Verify compressed video exists and is different
+            if (compressedVideoUri && compressedVideoUri !== videoUri) {
+                setVideoUri(compressedVideoUri);
+                console.log('📹 Using compressed video');
+                ToastAndroid.show('Video compressed successfully!', ToastAndroid.SHORT);
+            } else {
+                console.log('📹 Compression not needed or failed, using original');
+                setVideoUri(videoUri);
+                ToastAndroid.show('Video ready for upload!', ToastAndroid.SHORT);
+            }
+            
             adjustVideoDimensions(width, height);
             setIsPlaying(true);
-            console.log('Compressed Video URI:', compressedVideoUri);
+            
         } catch (error) {
-            console.error('Video compression error:', error);
-            setCompressToUri(null);
+            console.error('❌ Video compression failed:', error);
+            console.error('❌ Error message:', error.message);
+            
+            // Fallback to original video
+            console.log('📹 Using original video due to compression failure');
+            setVideoUri(videoUri);
+            adjustVideoDimensions(width, height);
+            setIsPlaying(true);
+            
+            ToastAndroid.show('Compression failed, but video is ready to upload', ToastAndroid.SHORT);
+        } finally {
             setLoading(false);
-        };
+            setCompressToUri(null);
+        }
     };
 
     const requestCameraPermission = async () => {
@@ -181,31 +212,97 @@ const VideoCreate = ({ route, navigation }) => {
     };
 
     const selectVideo = () => {
-        launchImageLibrary({ mediaType: 'video' }, response => {
+        launchImageLibrary({ 
+            mediaType: 'video',
+            quality: 1,
+            videoQuality: 'high',
+            includeBase64: false,
+            maxWidth: 1920,
+            maxHeight: 1080,
+            includeExtra: true, // Get additional metadata
+            storageOptions: {
+                skipBackup: true,
+                path: 'images',
+            }
+        }, response => {
             setVideoOptionsIsVisible(false);
+            
+            console.log('📹 Video Selection Response:', response);
+            
+            if (response.didCancel) {
+                console.log('User cancelled video selection');
+                return;
+            }
+            
+            if (response.errorMessage) {
+                console.log('Video selection error:', response.errorMessage);
+                ToastAndroid.show('Error selecting video: ' + response.errorMessage, ToastAndroid.SHORT);
+                return;
+            }
+            
             if (response.assets && response.assets.length > 0) {
-                const { duration, uri, height, width, fileSize } = response.assets[0];
-                console.log('fileSize', (fileSize/1024/1024) + 'mb');
-                if (duration > 60) {
-                    ToastAndroid.show('Video must be less than 60 seconds.', ToastAndroid.SHORT);
+                const asset = response.assets[0];
+                const { duration, uri, height, width, fileSize, type, fileName } = asset;
+                
+                console.log('📹 Selected Video Details:', {
+                    fileSize: fileSize ? (fileSize/1024/1024).toFixed(2) + 'MB' : 'Unknown size',
+                    duration: duration ? duration + 's' : 'Unknown duration',
+                    dimensions: (width && height) ? width + 'x' + height : 'Unknown dimensions',
+                    type: type || 'Unknown type',
+                    fileName: fileName || 'Unknown filename',
+                    uri: uri
+                });
+
+                // Validate video
+                if (!uri) {
+                    ToastAndroid.show('Invalid video file selected.', ToastAndroid.SHORT);
                     return;
-                };
+                }
 
-                if (fileSize > 40 * 1024 * 1024) {
-                    ToastAndroid.show('Video size must be less than 40MB.', ToastAndroid.SHORT);
+                // Check video format - be more lenient for camera videos
+                if (type && !type.toLowerCase().includes('video')) {
+                    ToastAndroid.show('Please select a valid video file.', ToastAndroid.SHORT);
                     return;
-                };
+                }
 
-                // if (fileSize > 30 * 1024 * 1024) {
-                //     setCompressToUri(uri);
-                //     compressVideo(uri, width, height);
-                //     ToastAndroid.show('Video compressing...', ToastAndroid.SHORT);
-                //     return;
-                // };
+                // Duration check - allow up to 5 minutes for phone camera videos
+                if (duration && duration > 300) { // 5 minutes
+                    ToastAndroid.show('Video must be less than 5 minutes long.', ToastAndroid.SHORT);
+                    return;
+                }
 
+                // File size handling - be more flexible for camera videos
+                if (fileSize) {
+                    if (fileSize > 200 * 1024 * 1024) { // 200MB absolute limit
+                        ToastAndroid.show('Video file is too large (>200MB). Please choose a smaller video or record a shorter one.', ToastAndroid.LONG);
+                        return;
+                    }
+
+                    // Auto-compress large videos (common for phone cameras)
+                    if (fileSize > 30 * 1024 * 1024) { // 30MB
+                        console.log('📹 Large video detected, will compress during upload');
+                        ToastAndroid.show('Large video detected. Will be compressed during upload for better performance.', ToastAndroid.LONG);
+                        setCompressToUri(uri);
+                        compressVideo(uri, width || 1080, height || 1920);
+                        return;
+                    }
+                }
+
+                // Set video for preview
                 setVideoUri(uri);
-                adjustVideoDimensions(width, height);
+                if (width && height) {
+                    adjustVideoDimensions(width, height);
+                } else {
+                    // Default dimensions if not provided
+                    setVideoDimensions({ width: screenWidth, height: 300 });
+                }
                 setIsPlaying(true);
+                
+                console.log('📹 Video ready for preview');
+                ToastAndroid.show('Video loaded successfully!', ToastAndroid.SHORT);
+            } else {
+                console.log('No video assets found in response');
+                ToastAndroid.show('No video selected.', ToastAndroid.SHORT);
             }
         });
     };
