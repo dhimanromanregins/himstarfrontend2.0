@@ -52,21 +52,48 @@ const getAuthToken = async () => {
 
 export const userRegistration = async (data) => {
     try {
+        console.log('Registration endpoint:', ENDPOINTS.registration);
+        console.log('Registration data:', data);
         const response = await axios.post(ENDPOINTS.registration, data);
         return [response.status, response.data];
     } catch (error) {
-        console.log('Registration API error:', error?.response);
-        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+        console.log('Registration API error - Full error:', error);
+        console.log('Registration API error - Response:', error?.response);
+        console.log('Registration API error - Response data:', error?.response?.data);
+        console.log('Registration API error - Response status:', error?.response?.status);
+        console.log('Registration API error - Network error code:', error?.code);
+        console.log('Registration API error - Message:', error?.message);
+        console.log('Registration API error - Config URL:', error?.config?.url);
+        
+        if (error?.code === 'ERR_NETWORK') {
+            console.log('NETWORK ERROR: Cannot reach registration server');
+            console.log('Check if server is running at:', ENDPOINTS.registration);
+        }
+        
+        return [error?.response?.status || 500, error?.response?.data || 'Network error: Cannot reach server'];
     }
 };
 
 export const userGoogleRegistration = async (data) => {
     try {
+        console.log('Google Registration endpoint:', ENDPOINTS.googleRegistration);
+        console.log('Google Registration data:', data);
         const response = await axios.post(ENDPOINTS.googleRegistration, data);
         return [response.status, response.data];
     } catch (error) {
-        console.log('Registration API error:', error?.response?.data);
-        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+        console.log('Google Registration API error - Full error:', error);
+        console.log('Google Registration API error - Response:', error?.response);
+        console.log('Google Registration API error - Response data:', error?.response?.data);
+        console.log('Google Registration API error - Response status:', error?.response?.status);
+        console.log('Google Registration API error - Network error code:', error?.code);
+        console.log('Google Registration API error - Message:', error?.message);
+        
+        if (error?.code === 'ERR_NETWORK') {
+            console.log('NETWORK ERROR: Cannot reach Google registration server');
+            console.log('Check if server is running at:', ENDPOINTS.googleRegistration);
+        }
+        
+        return [error?.response?.status || 500, error?.response?.data || 'Network error: Cannot reach server'];
     }
 };
 
@@ -112,11 +139,24 @@ export const userLogin = async (data) => {
 
 export const verifyOtp = async (data) => {
     try {
+        console.log('OTP Verification endpoint:', ENDPOINTS.verifyOtp);
+        console.log('OTP Verification data:', data);
         const response = await axios.post(ENDPOINTS.verifyOtp, data);
         return [response.status, response.data];
     } catch (error) {
-        console.log('Registration API error:', error?.response?.data);
-        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+        console.log('OTP Verification API error - Full error:', error);
+        console.log('OTP Verification API error - Response:', error?.response);
+        console.log('OTP Verification API error - Response data:', error?.response?.data);
+        console.log('OTP Verification API error - Response status:', error?.response?.status);
+        console.log('OTP Verification API error - Network error code:', error?.code);
+        console.log('OTP Verification API error - Message:', error?.message);
+        
+        if (error?.code === 'ERR_NETWORK') {
+            console.log('NETWORK ERROR: Cannot reach OTP verification server');
+            console.log('Check if server is running at:', ENDPOINTS.verifyOtp);
+        }
+        
+        return [error?.response?.status || 500, error?.response?.data || 'Network error: Cannot reach server'];
     }
 };
 
@@ -296,7 +336,12 @@ export const getpastevents = async (navigation) => {
 export const getStartedCompetitions = async (navigation, category_id) => {
     try {
         const token = await getAuthToken();
-        const response = await axios.get(`${ENDPOINTS.startedcompetitions}?category_id=${category_id}`, {
+        // Build URL with category_id only if it's provided and not empty
+        const url = category_id && category_id !== '' 
+            ? `${ENDPOINTS.startedcompetitions}?category_id=${category_id}`
+            : ENDPOINTS.startedcompetitions;
+        console.log('🎯 Competitions API URL:', url);
+        const response = await axios.get(url, {
             headers: {
               Authorization: `Bearer ${token}`,
             },
@@ -331,7 +376,12 @@ export const getTournaments = async (navigation, category_id) => {
 export const getStartedTournaments = async (navigation, category_id) => {
     try {
         const token = await getAuthToken();
-        const response = await axios.get(`${ENDPOINTS.startedtournaments}?category_id=${category_id}`, {
+        // Build URL with category_id only if it's provided and not empty
+        const url = category_id && category_id !== '' 
+            ? `${ENDPOINTS.startedtournaments}?category_id=${category_id}`
+            : ENDPOINTS.startedtournaments;
+        console.log('🏆 Tournaments API URL:', url);
+        const response = await axios.get(url, {
             headers: {
               Authorization: `Bearer ${token}`,
             },
@@ -522,14 +572,50 @@ export const makePayment = async (navigation, data) => {
 export const profile = async (navigation, username=null) => {
     try {
         const token = await getAuthToken();
+        console.log('📡 Profile API Request:', {
+            endpoint: ENDPOINTS.profile + (username ? `?username=${username}` : ''),
+            token: token ? 'Token present' : 'No token',
+            username: username
+        });
+        
         const response = await axios.get(ENDPOINTS.profile + (username ? `?username=${username}` : ''), {
             headers: {
               Authorization: `Bearer ${token}`,
             },
         });
+        
+        console.log('✅ Profile API Response Status:', response.status);
+        console.log('✅ Profile API Response Headers:', response.headers);
+        console.log('✅ Profile API Response Data (Full):', JSON.stringify(response.data, null, 2));
+        console.log('✅ Profile API Response Data Keys:', Object.keys(response.data || {}));
+        
+        // Log specific fields that are commonly used
+        if (response.data) {
+            console.log('👤 Profile Fields Available:');
+            console.log('  - ID:', response.data.id);
+            console.log('  - Username:', response.data.username);
+            console.log('  - Email:', response.data.email);
+            console.log('  - First Name:', response.data.first_name);
+            console.log('  - Last Name:', response.data.last_name);
+            console.log('  - Phone:', response.data.phone);
+            console.log('  - Profile Image:', response.data.profile_image);
+            console.log('  - Date Joined:', response.data.date_joined);
+            console.log('  - Is Active:', response.data.is_active);
+            console.log('  - Wallet Balance:', response.data.wallet_balance);
+            console.log('  - Referral Code:', response.data.referral_code);
+            console.log('  - Total Earnings:', response.data.total_earnings);
+            console.log('  - Total Referrals:', response.data.total_referrals);
+        }
+        
         return [response.status, response.data];
     } catch (error) {
-        console.log(error?.response, '|||', error?.response?.status);
+        console.log('❌ Profile API Error - Full Error:', error);
+        console.log('❌ Profile API Error - Response:', error?.response);
+        console.log('❌ Profile API Error - Response Data:', error?.response?.data);
+        console.log('❌ Profile API Error - Response Status:', error?.response?.status);
+        console.log('❌ Profile API Error - Message:', error?.message);
+        console.log('❌ Profile API Error - Code:', error?.code);
+        
         if (error?.response?.status === 401){
             await logoutUser(navigation)
         }
@@ -578,14 +664,61 @@ export const getLeaderBoard = async (navigation, id) => {
 export const fetchSpecificCompetition = async (navigation, id, compType='null') => {
     try {
         const token = await getAuthToken();
-        const response = await axios.get(ENDPOINTS.specificCompetition + id + '/' + compType + '/', {
+        const endpoint = ENDPOINTS.specificCompetition + id + '/' + compType + '/';
+        
+        console.log('🏆 Fetching Specific Competition/Tournament:');
+        console.log('   - Endpoint:', endpoint);
+        console.log('   - Competition ID:', id);
+        console.log('   - Competition Type:', compType);
+        console.log('   - Token:', token ? 'Present' : 'Missing');
+        
+        const response = await axios.get(endpoint, {
             headers: {
               Authorization: `Bearer ${token}`,
             },
         });
+        
+        console.log('✅ Competition/Tournament API Response Status:', response.status);
+        console.log('✅ Competition/Tournament API Response (Full):', JSON.stringify(response.data, null, 2));
+        
+        // Log specific tournament/competition fields
+        if (response.data) {
+            console.log('🎯 Competition/Tournament Fields:');
+            console.log('   - ID:', response.data.id);
+            console.log('   - Name:', response.data.name);
+            console.log('   - Competition Type:', response.data.competition_type);
+            console.log('   - Start Date:', response.data.start_date);
+            console.log('   - End Date:', response.data.end_date);
+            console.log('   - Registration Open Date:', response.data.registration_open_date);
+            console.log('   - Registration Close Date:', response.data.registration_close_date);
+            console.log('   - Is Participated:', response.data.is_participated);
+            console.log('   - Is Done:', response.data.is_done);
+            console.log('   - User Has Paid:', response.data.user_has_paid);
+            console.log('   - Can Participate:', response.data.can_participate);
+            console.log('   - Reg Open:', response.data.reg_open);
+            console.log('   - Max Participants:', response.data.max_participants);
+            console.log('   - Remaining Slots:', response.data.remaining_slots);
+            
+            // For tournaments, check nested competition object
+            if (response.data.competition_type === 'tournament' && response.data.competition) {
+                console.log('🎪 Nested Tournament Competition Object:');
+                console.log('     - Competition ID:', response.data.competition.id);
+                console.log('     - Competition Name:', response.data.competition.name);
+                console.log('     - Competition Start Date:', response.data.competition.start_date);
+                console.log('     - Competition Registration Open Date:', response.data.competition.registration_open_date);
+                console.log('     - Competition Registration Close Date:', response.data.competition.registration_close_date);
+                console.log('     - Competition User Has Paid:', response.data.competition.user_has_paid);
+                console.log('     - Competition Is Participated:', response.data.competition.is_participated);
+            }
+        }
+        
         return [response.status, response.data];
     } catch (error) {
-        console.log('error?.response?.data>>>', error?.response?.data);
+        console.log('❌ Competition/Tournament API Error:', error);
+        console.log('❌ Competition/Tournament API Error Response:', error?.response?.data);
+        console.log('❌ Competition/Tournament API Error Status:', error?.response?.status);
+        console.log('❌ Competition/Tournament API Error Message:', error?.message);
+        
         if (error?.response?.status === 401){
             await logoutUser(navigation)
         }
@@ -798,6 +931,56 @@ export const deleteParticipant = async (navigation, competitionId) => {
         return [response.status, response.data];
     } catch (error) {
         console.log('Delete participant error:', error?.response?.data);
+        if (error?.response?.status === 401){
+            await logoutUser(navigation)
+        }
+        return [error?.response?.status || 500, error?.response?.data || 'An error occurred'];
+    }
+};
+
+export const getActiveCompetitionVideos = async (navigation) => {
+    try {
+        const token = await getAuthToken();
+        
+        console.log('🏃 Fetching Active Competition Videos...');
+        console.log('   - Endpoint:', ENDPOINTS.activeCompetitionVideos);
+        console.log('   - Token:', token ? 'Present' : 'Missing');
+        
+        const response = await axios.get(ENDPOINTS.activeCompetitionVideos, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+        });
+        
+        console.log('✅ Active Competition Videos API Response Status:', response.status);
+        console.log('✅ Active Competition Videos API Response (Full):', JSON.stringify(response.data, null, 2));
+        
+        // Log response structure for debugging
+        if (response.data) {
+            console.log('🎯 Active Competition Videos Response Structure:');
+            console.log('   - Response Type:', Array.isArray(response.data) ? 'Array' : 'Object');
+            console.log('   - Data Keys:', Object.keys(response.data));
+            
+            if (Array.isArray(response.data)) {
+                console.log('   - Total Videos:', response.data.length);
+                if (response.data.length > 0) {
+                    console.log('   - First Video Sample:', JSON.stringify(response.data[0], null, 2));
+                }
+            } else if (response.data.results) {
+                console.log('   - Total Videos (from results):', response.data.results.length);
+                if (response.data.results.length > 0) {
+                    console.log('   - First Video Sample:', JSON.stringify(response.data.results[0], null, 2));
+                }
+            }
+        }
+        
+        return [response.status, response.data];
+    } catch (error) {
+        console.log('❌ Active Competition Videos API Error:', error);
+        console.log('❌ Active Competition Videos Error Response:', error?.response?.data);
+        console.log('❌ Active Competition Videos Error Status:', error?.response?.status);
+        console.log('❌ Active Competition Videos Error Message:', error?.message);
+        
         if (error?.response?.status === 401){
             await logoutUser(navigation)
         }

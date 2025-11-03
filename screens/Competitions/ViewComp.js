@@ -72,10 +72,61 @@ const ViewComp = ({route, navigation}) => {
   }, [competition]);
 
   const fetchCompetition = async () => {
+    console.log('🚀 Fetching Competition Details...');
+    console.log('   - Competition ID:', compId);
+    console.log('   - Competition Type:', compType);
+    
     const result = await fetchSpecificCompetition(navigation, compId, compType);
+    
+    console.log('📊 Competition API Response Status:', result[0]);
+    
     if (result[0] === 200) {
+      console.log('✅ Competition API Response SUCCESS');
+      console.log('📋 FULL COMPETITION API RESPONSE:');
+      console.log('=====================================');
+      console.log(JSON.stringify(result[1], null, 2));
+      console.log('=====================================');
+      
+      console.log('🎯 Competition Details Breakdown:');
+      const comp = result[1];
+      console.log('   - ID:', comp?.id);
+      console.log('   - Name:', comp?.name);
+      console.log('   - Competition Type:', comp?.competition_type);
+      console.log('   - Description:', comp?.description);
+      console.log('   - Start Date:', comp?.start_date);
+      console.log('   - End Date:', comp?.end_date);
+      console.log('   - Registration Open Date:', comp?.registration_open_date);
+      console.log('   - Registration Close Date:', comp?.registration_close_date);
+      console.log('   - Is Participated:', comp?.is_participated);
+      console.log('   - Is Done:', comp?.is_done);
+      console.log('   - User Has Paid:', comp?.user_has_paid);
+      console.log('   - Can Participate:', comp?.can_participate);
+      console.log('   - Reg Open:', comp?.reg_open);
+      console.log('   - Max Participants:', comp?.max_participants);
+      console.log('   - Remaining Slots:', comp?.remaining_slots);
+      console.log('   - Banner Image:', comp?.banner_image);
+      console.log('   - Entry Fee:', comp?.entry_fee);
+      console.log('   - Prize Pool:', comp?.prize_pool);
+      console.log('   - Status:', comp?.status);
+      
+      if (comp?.competition_type === 'tournament' && comp?.competition) {
+        console.log('🎪 Nested Competition Object (Tournament):');
+        console.log('     - Nested ID:', comp.competition?.id);
+        console.log('     - Nested Name:', comp.competition?.name);
+        console.log('     - Nested Start Date:', comp.competition?.start_date);
+        console.log('     - Nested End Date:', comp.competition?.end_date);
+        console.log('     - Nested Registration Open:', comp.competition?.registration_open_date);
+        console.log('     - Nested Registration Close:', comp.competition?.registration_close_date);
+        console.log('     - Nested User Has Paid:', comp.competition?.user_has_paid);
+        console.log('     - Nested Is Participated:', comp.competition?.is_participated);
+        console.log('     - Nested Can Participate:', comp.competition?.can_participate);
+      }
+      
       setCompetition(result[1]);
     } else {
+      console.log('❌ Competition API Response FAILED');
+      console.log('   - Status Code:', result[0]);
+      console.log('   - Error Response:', result[1]);
       ToastAndroid.show('Something went wrong!', ToastAndroid.SHORT);
       navigation.goBack();
     }
@@ -183,6 +234,14 @@ const ViewComp = ({route, navigation}) => {
       console.log('Is Registration Open:', isRegistrationOpen());
       console.log('Should Show Leaderboard:', shouldShowLeaderboard());
       console.log('Should Show Enroll Button:', shouldShowEnrollButton());
+      
+      // Additional debugging for tournament logic
+      console.log('🎯 Competition Type:', competition?.competition_type);
+      console.log('🎯 Is Participated:', competition?.is_participated);
+      console.log('🎯 User Has Paid:', competition?.user_has_paid);
+      console.log('🎯 Competition User Has Paid:', competition?.competition?.user_has_paid);
+      console.log('🎯 Current Date:', new Date().toISOString());
+      console.log('🎯 Start Date:', competition?.start_date);
     }
   }, [competition]);
 
@@ -266,7 +325,9 @@ const ViewComp = ({route, navigation}) => {
   };
 
   const enrollComp = () => {
-    competition?.is_done
+    console.log('competition?.can_participate>>>', competition?.can_participate)
+    if (competition?.can_participate === true){
+      competition?.is_done
       ? navigation.navigate('Leaderboard', {
           compId:
             competition?.competition_type === 'competition'
@@ -275,36 +336,23 @@ const ViewComp = ({route, navigation}) => {
         })
       : competition?.is_participated
       ? navigateVideoPreview()
-      : videoUpload();
-
-    // console.log('competition?.can_participate>>>', competition?.can_participate)
-    // if (competition?.can_participate == true){
-    //   competition?.is_done
-    //   ? navigation.navigate('Leaderboard', {
-    //       compId:
-    //         competition?.competition_type === 'competition'
-    //           ? competition?.id
-    //           : competition?.competition?.id,
-    //     })
-    //   : competition?.is_participated
-    //   ? navigateVideoPreview()
-    //   : videoUpload()
-    // }
-    // else if (competition?.can_participate == false){
-    //   ToastAndroid.show('You are not eligible to enroll in this competition.', ToastAndroid.SHORT);
-    // }
-    // else{
-    //   competition?.is_done
-    //   ? navigation.navigate('Leaderboard', {
-    //       compId:
-    //         competition?.competition_type === 'competition'
-    //           ? competition?.id
-    //           : competition?.competition?.id,
-    //     })
-    //   : competition?.is_participated
-    //   ? navigateVideoPreview()
-    //   : videoUpload()
-    // }
+      : videoUpload()
+    }
+    else if (competition?.can_participate === false){
+      ToastAndroid.show('You are not eligible to participate in this competition', ToastAndroid.SHORT);
+    }
+    else{
+      competition?.is_done
+      ? navigation.navigate('Leaderboard', {
+          compId:
+            competition?.competition_type === 'competition'
+              ? competition?.id
+              : competition?.competition?.id,
+        })
+      : competition?.is_participated
+      ? navigateVideoPreview()
+      : videoUpload()
+    }
   };
 
   const toLeaderBoard = () => {
@@ -370,7 +418,23 @@ const ViewComp = ({route, navigation}) => {
   const shouldShowLeaderboard = () => {
     if (!competition) return false;
     
-    // Show leaderboard if competition has started (current date >= start_date)
+    // For tournaments, show leaderboard if user has participated or paid
+    if (competition.competition_type === 'tournament') {
+      const userHasPaid = competition?.competition?.user_has_paid || competition?.user_has_paid;
+      const userHasParticipated = competition.is_participated;
+      
+      console.log('🎯 Tournament Leaderboard Check:');
+      console.log('   - User Has Paid:', userHasPaid);
+      console.log('   - User Has Participated:', userHasParticipated);
+      console.log('   - Competition Started:', hasCompetitionStarted());
+      
+      // Show leaderboard if user has paid/enrolled OR has participated OR tournament has started
+      const shouldShow = userHasPaid || userHasParticipated || hasCompetitionStarted();
+      console.log('   - Should Show Leaderboard:', shouldShow);
+      return shouldShow;
+    }
+    
+    // For regular competitions, show leaderboard if competition has started
     return hasCompetitionStarted();
   };
 
@@ -743,6 +807,12 @@ const ViewComp = ({route, navigation}) => {
               <TouchableOpacity
                 style={[styles.actionButton, styles.enrollButton]}
                 onPress={() => {
+                  // Check participation eligibility first
+                  if (competition?.can_participate === false) {
+                    ToastAndroid.show('You are not eligible to participate in this competition', ToastAndroid.SHORT);
+                    return;
+                  }
+                  
                   const userHasPaid = competition?.competition_type === 'tournament' 
                     ? competition?.competition?.user_has_paid || competition?.user_has_paid
                     : competition?.user_has_paid;
@@ -783,6 +853,12 @@ const ViewComp = ({route, navigation}) => {
             <TouchableOpacity
               style={[styles.actionButton, styles.enrollButtonSingle]}
               onPress={() => {
+                // Check participation eligibility first
+                if (competition?.can_participate === false) {
+                  ToastAndroid.show('You are not eligible to participate in this competition', ToastAndroid.SHORT);
+                  return;
+                }
+                
                 const userHasPaid = competition?.competition_type === 'tournament' 
                   ? competition?.competition?.user_has_paid || competition?.user_has_paid
                   : competition?.user_has_paid;

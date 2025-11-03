@@ -1833,18 +1833,19 @@ const styles = StyleSheet.create({
 
   // Enhanced Banner Styles
   bannerWrapper: {
-    marginVertical: 8,
+    marginVertical: 10,
     alignItems: 'center',
-    height: 220,
+    height: 250, // Further increased to ensure pagination has enough space
+    paddingBottom: 5, // Add some bottom padding for pagination
   },
   pagerView: {
     flex: 1,
     width: sliderWidth,
-    height: 200,
+    height: 210, // Increased slightly to prevent clipping
   },
   bannerContainer: {
     flex: 1,
-    padding: 10,
+    padding: 8, // Reduced padding to give more space to content
   },
   carouselContent: {
     paddingVertical: 10,
@@ -1852,6 +1853,7 @@ const styles = StyleSheet.create({
   },
   banner: {
     width: '100%',
+    height: 190, // Set explicit height to prevent overflow
     marginHorizontal: 0, // Remove horizontal margin to allow proper centering
     borderRadius: 15,
     overflow: 'hidden',
@@ -1865,11 +1867,11 @@ const styles = StyleSheet.create({
   bannerImageContainer: {
     position: 'relative',
     width: '100%',
-    height: 200,
+    height: 190, // Match banner height
   },
   bannerImage: {
     width: '100%',
-    height: 200,
+    height: 190, // Match container height
     borderRadius: 15,
   },
   bannerOverlay: {
@@ -1883,7 +1885,7 @@ const styles = StyleSheet.create({
   bannerVideoContainer: {
     position: 'relative',
     width: '100%',
-    height: 200,
+    height: 190, // Match banner height
     borderRadius: 15,
     overflow: 'hidden',
     backgroundColor: '#000',
@@ -1966,7 +1968,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 15,
+    marginTop: 10, // Reduced to fit better within container
+    marginBottom: 5, // Add bottom margin to ensure visibility
   },
   dot: {
     width: 8,

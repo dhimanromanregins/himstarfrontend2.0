@@ -64,6 +64,62 @@ const StartedContests = ({navigation}) => {
   const scaleAnim = useRef(new Animated.Value(0.95)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
 
+  // Helper function to construct proper image URLs
+  const getImageUrl = (comp) => {
+    if (!comp) {
+      return '';
+    }
+
+    let imageUrl = '';
+    
+    // First priority: banner_image (if it exists and is not a video)
+    if (comp?.banner_image && typeof comp.banner_image === 'string' && !comp.banner_image.includes('.mp4')) {
+      if (comp.banner_image.includes('media') || comp.banner_image.startsWith('/media')) {
+        // Remove leading slash if present, then add to base URL
+        imageUrl = BASE_URL + (comp.banner_image.startsWith('/') ? comp.banner_image.slice(1) : comp.banner_image);
+      } else if (comp.banner_image.startsWith('http')) {
+        // Already a complete URL
+        imageUrl = comp.banner_image;
+      } else {
+        // Relative path, add media prefix
+        imageUrl = BASE_URL + 'media/' + comp.banner_image;
+      }
+    } 
+    // Second priority: file_uri (if it exists and is not a video)
+    else if (comp?.file_uri && typeof comp.file_uri === 'string' && !comp.file_uri.includes('.mp4')) {
+      if (comp.file_uri.startsWith('http')) {
+        imageUrl = comp.file_uri;
+      } else {
+        // Handle relative paths
+        imageUrl = BASE_URL + (comp.file_uri.startsWith('/') ? comp.file_uri.slice(1) : comp.file_uri);
+      }
+    } 
+    // Third priority: image field
+    else if (comp?.image && typeof comp.image === 'string') {
+      if (comp.image.startsWith('http')) {
+        imageUrl = comp.image;
+      } else {
+        imageUrl = BASE_URL + (comp.image.startsWith('/') ? comp.image.slice(1) : comp.image);
+      }
+    }
+    
+    return imageUrl;
+  };
+
+  // Placeholder component for failed images
+  const ImagePlaceholder = ({ style, type = 'competition' }) => (
+    <View style={[style, styles.imagePlaceholder]}>
+      <Icon 
+        name={type === 'tournament' ? 'trophy' : 'image'} 
+        size={type === 'tournament' ? 40 : 30} 
+        color="#B94EA0" 
+      />
+      <Text style={styles.placeholderText}>
+        {type === 'tournament' ? 'Tournament' : 'Competition'}
+      </Text>
+    </View>
+  );
+
   const fetchProfileImage = async () => {
     const image = await AsyncStorage.getItem('AuthImage');
     setProfileImage(image);
@@ -135,27 +191,54 @@ const StartedContests = ({navigation}) => {
   const fetchBanners = async (bannerId = null) => {
     setBanners([]);
     const result = await getBanners(navigation);
-    console.log('Banners Data:', result);
     if (result[0] === 200) {
       setBanners(result[1].banners);
     }
   };
 
   const fetchCompetitions = async (bannerId = '') => {
-    const result = await getStartedCompetitions(navigation, bannerId);
-    if (result[0] === 200) {
-      const competitions = result[1].competitions;
-      setActiveCompetitions(competitions);
+    console.log('🎯 STARTING fetchCompetitions with bannerId:', bannerId);
+    try {
+      const result = await getStartedCompetitions(navigation, bannerId);
+      console.log('🎯 COMPETITIONS API RESPONSE:', result);
+      if (result[0] === 200) {
+        const competitions = result[1]?.competitions || [];
+        console.log('🎯 COMPETITIONS DATA:', competitions);
+        console.log('🎯 COMPETITIONS COUNT:', competitions?.length || 0);
+        setActiveCompetitions(competitions);
+      } else {
+        console.log('🎯 COMPETITIONS API ERROR:', result);
+        setActiveCompetitions([]);
+      }
+    } catch (error) {
+      console.log('🎯 COMPETITIONS FETCH ERROR:', error);
+      setActiveCompetitions([]);
     }
   };
 
   const fetchTournaments = async (bannerId = '') => {
+    console.log('🏆 STARTING fetchTournaments with bannerId:', bannerId);
     setTournaments([]);
-    const result = await getStartedTournaments(navigation, bannerId);
-    if (result[0] === 200) {
-      setTournaments(result[1]);
+    try {
+      const result = await getStartedTournaments(navigation, bannerId);
+      console.log('🏆 TOURNAMENTS API RESPONSE:', result);
+      if (result[0] === 200) {
+        console.log('🏆 TOURNAMENTS DATA:', result[1]);
+        console.log('🏆 TOURNAMENTS COUNT:', result[1]?.length || 0);
+        setTournaments(result[1]);
+      } else {
+        console.log('🏆 TOURNAMENTS API ERROR:', result);
+        setTournaments([]);
+      }
+    } catch (error) {
+      console.log('🏆 TOURNAMENTS FETCH ERROR:', error);
+      setTournaments([]);
     }
   };
+
+
+
+
 
   useEffect(() => {
     fetchAllData();
@@ -163,11 +246,17 @@ const StartedContests = ({navigation}) => {
 
   const fetchAllData = async () => {
     setLoading(true);
-    await fetchCategories();
-    await fetchBanners();
-    await fetchCompetitions();
-    await fetchTournaments();
-    setLoading(false);
+    
+    try {
+      await fetchCategories();
+      await fetchBanners();
+      await fetchCompetitions();
+      await fetchTournaments();
+    } catch (error) {
+      // Handle error silently or with user-friendly message
+    } finally {
+      setLoading(false);
+    }
     
     // Trigger entry animations after data loads
     Animated.parallel([
@@ -256,6 +345,7 @@ const StartedContests = ({navigation}) => {
   // Animated Competition Item Component
   const AnimatedCompetitionItem = React.memo(({competition, index}) => {
     const animatedValue = useRef(new Animated.Value(0)).current;
+    const [imageError, setImageError] = useState(false);
     
     useEffect(() => {
       const timer = setTimeout(() => {
@@ -270,6 +360,8 @@ const StartedContests = ({navigation}) => {
       
       return () => clearTimeout(timer);
     }, [index]);
+
+    const imageUrl = getImageUrl(competition);
 
     return (
       <Animated.View
@@ -297,16 +389,18 @@ const StartedContests = ({navigation}) => {
           <LinearGradient
             colors={['#ffffff', '#f8f9fa']}
             style={styles.competitionCardGradient}>
-            <Image
-              source={{
-                uri:
-                  competition?.banner_image &&
-                  competition?.banner_image?.includes('media')
-                    ? BASE_URL + competition?.banner_image
-                    : competition?.file_uri,
-              }}
-              style={styles.competitionImage}
-            />
+            {imageError || !imageUrl ? (
+              <ImagePlaceholder style={styles.competitionImage} type="competition" />
+            ) : (
+              <Image
+                source={{ uri: imageUrl }}
+                style={styles.competitionImage}
+                onError={(error) => {
+                  setImageError(true);
+                }}
+                onLoad={() => setImageError(false)}
+              />
+            )}
             
             {/* Status Badge */}
             <LinearGradient
@@ -333,6 +427,7 @@ const StartedContests = ({navigation}) => {
   // Animated Tournament Item Component
   const AnimatedTournamentItem = React.memo(({comp, index}) => {
     const animatedValue = useRef(new Animated.Value(0)).current;
+    const [imageError, setImageError] = useState(false);
     
     useEffect(() => {
       const timer = setTimeout(() => {
@@ -347,6 +442,8 @@ const StartedContests = ({navigation}) => {
       
       return () => clearTimeout(timer);
     }, [index]);
+
+    const imageUrl = getImageUrl(comp);
 
     return (
       <Animated.View
@@ -374,16 +471,18 @@ const StartedContests = ({navigation}) => {
           <LinearGradient
             colors={['#ffffff', '#f8f9fa']}
             style={styles.tournamentCardGradient}>
-            <Image
-              source={{
-                uri:
-                  comp?.banner_image &&
-                  comp?.banner_image?.includes('media')
-                    ? BASE_URL + comp?.banner_image
-                    : comp?.file_uri,
-              }}
-              style={styles.tournamentImage}
-            />
+            {imageError || !imageUrl ? (
+              <ImagePlaceholder style={styles.tournamentImage} type="tournament" />
+            ) : (
+              <Image
+                source={{ uri: imageUrl }}
+                style={styles.tournamentImage}
+                onError={(error) => {
+                  setImageError(true);
+                }}
+                onLoad={() => setImageError(false)}
+              />
+            )}
             <LinearGradient
               colors={['transparent', 'rgba(0,0,0,0.8)']}
               style={styles.tournamentOverlay}>
@@ -415,6 +514,8 @@ const StartedContests = ({navigation}) => {
     );
   });
 
+
+
   const renderCompetition = competition => (
     <TouchableOpacity
       onPress={() => viewCompetition(competition)}
@@ -422,13 +523,10 @@ const StartedContests = ({navigation}) => {
       style={styles.upcomingCompetitionItem}>
       <Image
         source={{
-          uri:
-            competition?.banner_image &&
-            competition?.banner_image?.includes('media')
-              ? BASE_URL + competition?.banner_image
-              : competition?.file_uri,
+          uri: getImageUrl(competition) || 'https://via.placeholder.com/300x200/f0f0f0/666666?text=Competition+Image',
         }}
         style={styles.upcomingCompetitionImage}
+        onError={(error) => console.log('Competition image failed to load:', getImageUrl(competition), error.nativeEvent.error)}
       />
 
       {/* Video Icon */}
@@ -453,6 +551,14 @@ const StartedContests = ({navigation}) => {
   };
   const sliderWidth = Dimensions.get('window').width;
   const itemWidth = sliderWidth * 0.95;
+
+  console.log('🎨 ===== RENDER STATE =====');
+  console.log('🎨 Loading:', loading);
+  console.log('🎨 Categories:', categories?.length || 0);
+  console.log('🎨 Banners:', banners?.length || 0);
+  console.log('🎨 Competitions:', activeCompetitions?.length || 0);
+  console.log('🎨 Tournaments:', tournaments?.length || 0);
+  console.log('🎨 ===== END RENDER STATE =====');
 
   return (
     <>
@@ -511,6 +617,8 @@ const StartedContests = ({navigation}) => {
             <Text style={styles.statsLabel}>Mega Contests</Text>
           </View>
         </LinearGradient>
+
+
       </Animated.View>
 
       <ScrollView
@@ -726,6 +834,10 @@ const StartedContests = ({navigation}) => {
             </View>
           </Animated.View>
         )}
+        
+    
+
+
       </ScrollView>
       
       {/* Enhanced Loading Modal */}
@@ -818,7 +930,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     marginHorizontal: 20,
     marginVertical: 20,
-    gap: 15,
+    gap: 10,
+    flexWrap: 'wrap',
   },
   statsCard: {
     flex: 1,
@@ -996,6 +1109,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 120,
     borderRadius: 15,
+    backgroundColor: '#f0f0f0',
   },
   statusBadge: {
     position: 'absolute',
@@ -1054,6 +1168,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 220,
     resizeMode: 'cover',
+    backgroundColor: '#f0f0f0',
   },
   tournamentOverlay: {
     position: 'absolute',
@@ -1171,6 +1286,126 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#fff',
     fontWeight: '600',
+  },
+  
+  // Upcoming Competition Item Styles (missing styles)
+  upcomingCompetitionItem: {
+    borderRadius: 15,
+    marginHorizontal: 10,
+    marginVertical: 8,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    backgroundColor: '#fff',
+    overflow: 'hidden',
+  },
+  upcomingCompetitionImage: {
+    width: '100%',
+    height: 150,
+    backgroundColor: '#f0f0f0',
+  },
+  
+  // Image Placeholder Styles
+  imagePlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderWidth: 2,
+    borderColor: '#e9ecef',
+    borderStyle: 'dashed',
+    gap: 8,
+  },
+  placeholderText: {
+    fontSize: 12,
+    color: '#B94EA0',
+    fontWeight: '600',
+  },
+
+  // Videos Section Styles
+  videosWrapper: {
+    paddingHorizontal: 20,
+    marginBottom: 25,
+  },
+  videosScroller: {
+    flexDirection: 'row',
+  },
+  videosScrollerContent: {
+    paddingHorizontal: 5,
+  },
+  
+  // Video Card Styles
+  videoCard: {
+    width: 140,
+    marginHorizontal: 8,
+    borderRadius: 15,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+  },
+  videoCardGradient: {
+    borderRadius: 15,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  videoThumbnail: {
+    width: '100%',
+    height: 180,
+    backgroundColor: '#f0f0f0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 15,
+  },
+  videoPlaceholderText: {
+    fontSize: 12,
+    color: '#B94EA0',
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  playIconOverlay: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    transform: [{ translateX: -20 }, { translateY: -20 }],
+  },
+  playIconBackground: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  videoInfoOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 60,
+    justifyContent: 'flex-end',
+    padding: 12,
+  },
+  videoUsername: {
+    fontSize: 12,
+    color: '#fff',
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  videoStats: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  videoStat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  videoStatText: {
+    fontSize: 10,
+    color: '#fff',
+    fontWeight: '500',
   },
 
   // Enhanced Loading Modal

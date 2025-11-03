@@ -245,7 +245,7 @@ const LeaderBoard = ({route, navigation}) => {
                         />
                       </LinearGradient>
                       <Text style={styles.podiumUsername}>{leaderBoardData[1].username}</Text>
-                      <Text style={styles.podiumVotes}>{leaderBoardData[1].likes} votes</Text>
+                      <Text style={styles.podiumVotes}>{leaderBoardData[1].votes} votes</Text>
                     </View>
                   )}
                   
@@ -266,7 +266,7 @@ const LeaderBoard = ({route, navigation}) => {
                       />
                     </LinearGradient>
                     <Text style={styles.podiumUsername}>{leaderBoardData[0].username}</Text>
-                    <Text style={styles.podiumVotes}>{leaderBoardData[0].likes} votes</Text>
+                    <Text style={styles.podiumVotes}>{leaderBoardData[0].votes} votes</Text>
                   </View>
                   
                   {/* Third Place */}

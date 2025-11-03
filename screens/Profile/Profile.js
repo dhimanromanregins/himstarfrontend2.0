@@ -620,7 +620,7 @@ const Profile = ({route, navigation}) => {
             style={styles.cardGradient}>
             <EllipseSvg width={40} height={40} style={styles.cardImage} />
             <View style={styles.cardContent}>
-              <Text style={styles.cardNumber1}>{profileData.total_likes || 0}</Text>
+              <Text style={styles.cardNumber1}>{profileData.votes || 0}</Text>
               <Text style={styles.cardTitle}>Votes</Text>
             </View>
           </LinearGradient>
